@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>תבנית סימולציה — מעבדת סקיפר 3D</title>
+  <!--
+    תבנית אחידה לכל סימולציה.
+    להעתקה: sims/NN-short-name.html (למשל 07-raw-water-cooling.html)
+    להחליף: SIM_CONFIG למטה + buildModel() + applyFault().
+    הקובץ עצמאי: HTML, CSS ו-JS בקובץ אחד. ספרייה חיצונית יחידה: three.js מ-CDN.
+  -->
+  <style>
+    :root { --navy:#0b2540; --sea:#1f6f8b; --warn:#c0392b; --ok:#2e7d4f; }
+    * { box-sizing: border-box; }
+    html, body { margin:0; height:100%; overflow:hidden; background:#0e1a26;
+      font-family:"Assistant","Rubik","Segoe UI",Arial,sans-serif; color:#fff; }
+    #stage { position:fixed; inset:0; }
+    .panel { position:fixed; background:rgba(11,37,64,.88); border-radius:12px; padding:10px 12px;
+      backdrop-filter: blur(4px); font-size:14px; z-index:2; }
+    #title { top:10px; right:10px; max-width:60vw; }
+    #title h1 { margin:0; font-size:16px; }
+    #title p { margin:2px 0 0; font-size:12px; opacity:.8; }
+    #gauges { top:10px; left:10px; min-width:150px; }
+    .g { display:flex; justify-content:space-between; gap:10px; padding:2px 0; }
+    .g b { font-variant-numeric: tabular-nums; }
+    .g.alarm b { color:#ff7b6e; }
+    #faults { bottom:10px; right:10px; left:10px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+    button { font:inherit; border:0; border-radius:999px; padding:7px 12px; cursor:pointer;
+      background:#fff; color:var(--navy); }
+    button.on { background:var(--warn); color:#fff; }
+    button.reset { background:var(--ok); color:#fff; }
+    #msg { bottom:64px; right:10px; max-width:min(420px, 90vw); display:none; }
+    #msg.show { display:block; }
+    #msg h2 { margin:0 0 4px; font-size:15px; color:#ffb3aa; }
+    @media (max-width: 600px) { #title p { display:none; } .panel { font-size:13px; } }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="stage"></div>
+
+  <div class="panel" id="title"><h1></h1><p></p></div>
+  <div class="panel" id="gauges"></div>
+  <div class="panel" id="msg"><h2></h2><div></div></div>
+  <div class="panel" id="faults"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    // ===== 1. הגדרות הסימולציה — להחליף בכל מודול =====
+    const SIM_CONFIG = {
+      id: "00",
+      title: "תבנית סימולציה",
+      subtitle: "גוררים לסיבוב, צובטים לזום, לוחצים על תקלה כדי לראות מה קורה",
+      gauges: {
+        rpm:   { label: "סל״ד",        value: 1800, unit: "",   alarm: v => v < 600 },
+        temp:  { label: "טמפ׳ מים",    value: 78,   unit: "°C", alarm: v => v > 95 },
+        oil:   { label: "לחץ שמן",     value: 3.5,  unit: "bar",alarm: v => v < 1 }
+      },
+      faults: [
+        { id: "impeller", label: "אימפלר קרוע",
+          effect: g => { g.temp.value = 104; },
+          title: "התחממות יתר",
+          text: "טמפרטורת המים עולה ונשמעת אזעקה. פעולת הסקיפר: לעצור מנוע, לבדוק זרימת מי קירור במפלט, להחליף אימפלר רזרבי." },
+        { id: "oil", label: "חוסר שמן",
+          effect: g => { g.oil.value = 0.4; },
+          title: "לחץ שמן נמוך",
+          text: "נורית לחץ שמן דולקת. פעולת הסקיפר: לעצור מנוע מיד, לבדוק מפלס בדיפסטיק ודליפות, להשלים שמן." }
+      ]
+    };
+
+    // ===== 2. בניית המודל — להחליף בכל מודול =====
+    function buildModel(scene) {
+      const parts = {};
+      const metal = new THREE.MeshStandardMaterial({ color: 0x8a99a6, metalness: .6, roughness: .4 });
+      const block = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 1.4), metal);
+      block.position.y = 0.8;
+      scene.add(block);
+      parts.block = block;
+
+      const pulley = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .15, 32),
+        new THREE.MeshStandardMaterial({ color: 0x333333 }));
+      pulley.rotation.z = Math.PI / 2;
+      pulley.position.set(1.6, 1.1, 0);
+      scene.add(pulley);
+      parts.pulley = pulley;
+      return parts;
+    }
+
+    // אנימציה לכל פריים (dt בשניות)
+    function animate(parts, gauges, dt) {
+      parts.pulley.rotation.x += dt * gauges.rpm.value / 60;
+      const hot = gauges.temp.alarm(gauges.temp.value);
+      parts.block.material.emissive.setHex(hot ? 0x551100 : 0x000000);
+    }
+
+    // ===== 3. מנוע התבנית — בדרך כלל אין צורך לשנות =====
+    const base = structuredClone(Object.fromEntries(
+      Object.entries(SIM_CONFIG.gauges).map(([k, g]) => [k, g.value])));
+    const gauges = SIM_CONFIG.gauges;
+    const active = new Set();
+
+    document.querySelector("#title h1").textContent = SIM_CONFIG.id + " · " + SIM_CONFIG.title;
+    document.querySelector("#title p").textContent = SIM_CONFIG.subtitle;
+    document.title = SIM_CONFIG.title + " — מעבדת סקיפר 3D";
+
+    const stage = document.getElementById("stage");
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    stage.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0e1a26);
+    const camera = new THREE.PerspectiveCamera(45, 1, .1, 100);
+    camera.position.set(5, 4, 6);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, .8, 0);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 1.1));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(5, 8, 4);
+    scene.add(sun);
+    scene.add(new THREE.GridHelper(12, 12, 0x335066, 0x1d3242));
+
+    const parts = buildModel(scene);
+
+    function renderGauges() {
+      const el = document.getElementById("gauges");
+      el.innerHTML = "";
+      for (const g of Object.values(gauges)) {
+        const row = document.createElement("div");
+        row.className = "g" + (g.alarm(g.value) ? " alarm" : "");
+        row.innerHTML = `<span></span><b></b>`;
+        row.children[0].textContent = g.label;
+        row.children[1].textContent = g.value + " " + g.unit;
+        el.appendChild(row);
+      }
+    }
+
+    function recompute() {
+      for (const [k, v] of Object.entries(base)) gauges[k].value = v;
+      let last = null;
+      for (const f of SIM_CONFIG.faults) if (active.has(f.id)) { f.effect(gauges); last = f; }
+      const msg = document.getElementById("msg");
+      msg.classList.toggle("show", !!last);
+      if (last) {
+        msg.querySelector("h2").textContent = last.title;
+        msg.querySelector("div").textContent = last.text;
+      }
+      renderGauges();
+    }
+
+    const faultsEl = document.getElementById("faults");
+    for (const f of SIM_CONFIG.faults) {
+      const b = document.createElement("button");
+      b.textContent = f.label;
+      b.onclick = () => {
+        active.has(f.id) ? active.delete(f.id) : active.add(f.id);
+        b.classList.toggle("on", active.has(f.id));
+        recompute();
+      };
+      faultsEl.appendChild(b);
+    }
+    const reset = document.createElement("button");
+    reset.className = "reset";
+    reset.textContent = "איפוס";
+    reset.onclick = () => {
+      active.clear();
+      faultsEl.querySelectorAll("button.on").forEach(b => b.classList.remove("on"));
+      recompute();
+    };
+    faultsEl.appendChild(reset);
+
+    function resize() {
+      const w = stage.clientWidth, h = stage.clientHeight;
+      renderer.setSize(w, h);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+    addEventListener("resize", resize);
+    resize();
+    recompute();
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      animate(parts, gauges, clock.getDelta());
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>

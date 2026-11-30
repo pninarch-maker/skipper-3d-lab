@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>מעבדת סקיפר 3D</title>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <h1 id="title">מעבדת סקיפר 3D</h1>
+      <p>לימוד מכונאות ימית דרך סימולציות תלת־ממדיות: מסובבים, מפעילים תקלות, ומבינים.</p>
+      <div class="exam-strip" id="exam"></div>
+    </header>
+
+    <main class="grid" id="divisions"></main>
+
+    <footer>
+      מאגר הסימולציות של הפורטל. כל סימולציה זמינה בכתובת נפרדת להטמעה ב-Google Sites.
+    </footer>
+  </div>
+
+  <script src="assets/catalog.js"></script>
+  <script>
+    (function () {
+      var c = window.CATALOG;
+      document.getElementById("title").textContent = c.title;
+      document.title = c.title;
+
+      var exam = document.getElementById("exam");
+      [c.exam.durationMin + " דקות מבחן", "5 חטיבות", countModules(c) + " מכונות", c.exam.note]
+        .forEach(function (t) {
+          var s = document.createElement("span");
+          s.className = "pill";
+          s.textContent = t;
+          exam.appendChild(s);
+        });
+
+      var root = document.getElementById("divisions");
+      c.divisions.forEach(function (d) {
+        var card = document.createElement("section");
+        card.className = "card";
+        var h = document.createElement("h2");
+        h.textContent = d.icon + " " + d.name;
+        card.appendChild(h);
+        var ul = document.createElement("ul");
+        d.modules.forEach(function (m) {
+          var li = document.createElement("li");
+          var label;
+          if (m.status === "ready") {
+            label = document.createElement("a");
+            label.href = "sims/" + m.file;
+            label.target = "_blank";
+            label.rel = "noopener";
+          } else {
+            label = document.createElement("span");
+          }
+          label.textContent = m.id + " · " + m.name;
+          var tag = document.createElement("span");
+          tag.className = "tag " + m.status;
+          tag.textContent = m.status === "ready" ? "זמין" : "בקרוב";
+          li.appendChild(label);
+          li.appendChild(tag);
+          ul.appendChild(li);
+        });
+        card.appendChild(ul);
+        root.appendChild(card);
+      });
+
+      function countModules(cat) {
+        return cat.divisions.reduce(function (n, d) { return n + d.modules.length; }, 0);
+      }
+    })();
+  </script>
+</body>
+</html>
