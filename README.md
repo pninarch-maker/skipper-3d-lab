@@ -12,6 +12,8 @@ assets/style.css             עיצוב דף הבית
 sims/_template.html          תבנית אחידה לסימולציה (three.js, תקלות, שעונים, RTL, נייד)
 sims/NN-name.html            סימולציה לכל מכונה
 docs/machine-page-template.md  תבנית 4 הבלוקים לעמוד מכונה ב-Sites
+docs/syllabus.md             הסילבוס ותוכנית 15 הסימולציות (מקור: שיחת Gemini)
+content/NN-name.md           תוכן כתוב לעמוד מכונה: 60 שניות + 3 שאלות תרגול (מודולים 4-11)
 .nojekyll                    מונע עיבוד Jekyll ב-Pages
 ```
 
