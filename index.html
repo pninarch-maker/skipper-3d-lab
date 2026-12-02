@@ -230,6 +230,9 @@
     // CONFIGURATION & MODULES DATA (Flip status to 'ready' only after sims/<file> is uploaded to the repo)
     // =========================================================================
     const BASE_URL = 'https://pninarch-maker.github.io/skipper-3d-lab/sims/';
+    // Inside a Google Sites embed the frame is very tall, so simulations open in a new tab (full-height 3D viewport).
+    const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+    const SIM_TARGET = IN_FRAME ? ' target="_blank" rel="noopener"' : '';
 
     const DIVISIONS = [
       { id: 'all', label: 'הכל', fullTitle: 'כל המודולים' },
@@ -531,7 +534,7 @@
                </span>`;
 
           const primaryAction = isReady
-            ? `<a href="sims/${m.file}" class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 transition">
+            ? `<a href="sims/${m.file}"${SIM_TARGET} class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 transition">
                  <span>פתח סימולציה 3D</span>
                  <svg class="w-4 h-4 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3" />
