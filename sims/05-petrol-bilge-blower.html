@@ -149,6 +149,14 @@
   </style>
 </head>
 <body>
+  <!-- Back to lab portal (relative link so it works inside the Google Sites embed) -->
+  <style>
+    #back-to-lab{position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:60;display:flex;align-items:center;gap:6px;padding:12px 7px;background:rgba(15,23,42,.9);color:#67e8f9;border:1px solid rgba(103,232,249,.45);border-left:0;border-radius:0 12px 12px 0;font:700 12px 'Heebo',system-ui,sans-serif;text-decoration:none;writing-mode:vertical-rl;box-shadow:0 8px 24px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+    #back-to-lab:hover{background:#0e7490;color:#fff}
+    #back-to-lab span{writing-mode:horizontal-tb;font-size:15px;line-height:1}
+  </style>
+  <a id="back-to-lab" href="../" title="חזרה לעמוד הפורטל"><span>⌂</span>חזרה למעבדה</a>
+
   <!-- 3D Viewport -->
   <div id="canvas-container"></div>
 
