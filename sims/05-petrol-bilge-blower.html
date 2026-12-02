@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #5: בטיחות מנוע בנזין פנימי ומאוורר בילג' (Blower)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #13253a 0%, #0b1622 65%, #050a11 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Engineering Glassmorphism */
+    .glass-panel {
+      background: rgba(18, 35, 52, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00d2ff;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 210, 255, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 22, 34, 0.90);
+      border: 1px solid rgba(0, 210, 255, 0.55);
+      color: #f8fafc;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #00d2ff;
+      flex-shrink: 0;
+    }
+
+    .part-label.vapor::before  { background: #f59e0b; }
+    .part-label.danger::before { background: #ef4444; }
+    .part-label.safe::before   { background: #10b981; }
+
+    /* Emergency Alert Pulse */
+    @keyframes dangerPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50%      { box-shadow: 0 0 24px 6px rgba(239, 68, 68, 0.75); }
+    }
+    .danger-pulse {
+      animation: dangerPulse 1.1s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top Header Bar -->
+  <header class="glass-panel fixed top-3 left-3 right-3 sm:right-auto sm:left-3 z-20 rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 max-w-xl">
+    <div class="flex items-center gap-2.5">
+      <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-300 text-lg shrink-0">🔥</span>
+      <div>
+        <h1 class="text-xs sm:text-sm md:text-base font-extrabold text-white leading-tight">
+          מודול #5: בטיחות מנוע בנזין פנימי ומאוורר בילג' (Blower)
+        </h1>
+        <p class="text-[11px] text-sky-300/90 font-medium">הכנה למבחן מכונאות משיט 30/60 • מניעת פיצוץ אדי דלק</p>
+      </div>
+    </div>
+    <span id="header-status-badge" class="shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-red-500/20 border-red-400/70 text-red-300">
+      סכנת פיצוץ!
+    </span>
+  </header>
+
+  <!-- Emergency Explosion Banner (Center Top) -->
+  <div id="explosion-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 max-w-lg w-[92vw] rounded-2xl px-4 py-3 bg-red-950/95 border-2 border-red-500 text-red-100 shadow-2xl danger-pulse backdrop-blur-md">
+    <div class="flex items-start gap-3">
+      <span class="text-2xl leading-none">💥</span>
+      <div class="flex-1">
+        <div class="text-sm font-extrabold text-red-300">פיצוץ בתא המנוע! (הצתת אדי בנזין בבילג')</div>
+        <p class="text-xs text-red-100/90 mt-1 leading-snug">
+          ניצוץ חשמלי מהסטרטר הצית את אדי הבנזין הכבדים שהצטברו בתחתית השיפולים. במנוע בנזין פנימי חובה להפעיל מאוורר בילג' לפחות 4 דקות לפני כל התנעה ולבצע בדיקת ריח!
+        </p>
+      </div>
+      <button id="btn-banner-reset" class="shrink-0 px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition cursor-pointer">
+        אפס
+      </button>
+    </div>
+  </div>
+
+  <!-- Right Control Panel (Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-20 sm:top-3 right-3 z-20 w-72 sm:w-80 max-h-[75vh] sm:max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Panel Header -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">לוח פיקוד ובטיחות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Live Telemetry Gauges -->
+      <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/60 space-y-2">
+        <!-- Vapor Concentration Bar -->
+        <div>
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span class="text-slate-300 font-medium">ריכוז אדי דלק בבילג'</span>
+            <span id="vapor-pct-text" class="font-extrabold text-red-400 tabular-nums" dir="ltr">78%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+            <div id="vapor-bar" class="h-full rounded-full bg-red-500 transition-all duration-150" style="width: 78%"></div>
+          </div>
+          <div class="flex justify-between text-[9.5px] text-slate-400 mt-0.5">
+            <span>בטוח (0–15%)</span>
+            <span>אזהרה</span>
+            <span class="text-red-400">נפיץ (&gt;30% LEL)</span>
+          </div>
+        </div>
+
+        <!-- Timer & Engine State Row -->
+        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-slate-700/50">
+          <div class="bg-slate-950/60 rounded-lg p-1.5 text-center border border-slate-800">
+            <div class="text-[10px] text-slate-400">טיימר אוורור (4 דק')</div>
+            <div id="timer-display" class="text-sm font-extrabold text-sky-300 tabular-nums" dir="ltr">04:00</div>
+          </div>
+          <div class="bg-slate-950/60 rounded-lg p-1.5 text-center border border-slate-800">
+            <div class="text-[10px] text-slate-400">מצב מנוע</div>
+            <div id="engine-state-text" class="text-xs font-extrabold text-slate-300 mt-0.5">כבוי</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Action Buttons -->
+      <div class="space-y-2">
+        <button id="btn-blower" class="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
+          <span id="blower-icon">🌀</span>
+          <span id="blower-btn-text">הפעל מאוורר בילג' (Blower)</span>
+        </button>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-start-engine" class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer">
+            <span>🔑</span>
+            <span>סובב מפתח התנעה</span>
+          </button>
+          <button id="btn-reset" class="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-600/60 transition cursor-pointer">
+            <span>🔄</span>
+            <span>אפס תרחיש</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Exam Fault Scenarios -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🎓 תרחישי תקלה למבחן:</div>
+        <div class="space-y-1.5" id="scenario-buttons">
+          <button data-scenario="normal" class="scenario-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/70 text-emerald-200">
+            ✅ מצב תקין: נוהל 4 דקות + בדיקת ריח
+          </button>
+          <button data-scenario="no_vent" class="scenario-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            💥 תקלה 1: התנעה ללא אוורור (פיצוץ!)
+          </button>
+          <button data-scenario="short_hose" class="scenario-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            ⚠️ תקלה 2: צינור יניקה קצר/מנותק
+          </button>
+        </div>
+      </div>
+
+      <!-- View Controls -->
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+            ⏸ השהה
+          </button>
+          <button id="btn-reset-cam" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+            🎥 איפוס מצלמה
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+            <span>מהירות סימולציה</span>
+            <span id="speed-display" class="text-sky-300 font-bold tabular-nums" dir="ltr">1.0x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.1" max="2.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">חתך שקוף</span>
+            <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">תוויות חלקים</span>
+            <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Info & Skipper Exam Takeaway Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-5xl rounded-2xl px-4 py-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="shrink-0 px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-300 font-bold text-[11px]">דגש למבחן:</span>
+        <span id="bottom-info-text" class="text-slate-200 leading-snug">
+          אדי בנזין כבדים מהאוויר ושוקעים לתחתית השיפולים סביב הסטרטר. הפעל את מאוורר הבילג' למשך 4 דקות לפני התנעה כדי לשאוב אותם מהנקודה הנמוכה ביותר!
+        </span>
+      </div>
+      <div class="shrink-0 flex items-center gap-3 text-[11px] text-slate-300 border-t sm:border-t-0 border-slate-700/50 pt-1 sm:pt-0">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>אדי בנזין כבדים</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>אוויר צח</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let blowerOn = false;
+    let hoseDetached = false;          // Fault 2: short/detached pickup hose
+    let vaporConcentration = 78;       // 0 to 100%
+    let timerSeconds = 240;            // 4:00 = 240 sec (accelerated ~30x when blower runs)
+    let engineState = 'off';           // 'off' | 'running' | 'exploded'
+    let explosionTime = 0;
+    let sparkTimer = 0;
+
+    // Three.js core
+    let scene, camera, renderer, controls;
+    let engineGroup, flywheelMesh, blowerImpellerGroup;
+    let hatchCoverMesh, hullFrontCutaway;
+    let lowerHoseIntactGroup, lowerHoseDetachedGroup;
+    let sparkGroup, sparkLight;
+    let explosionGroup, fireballCore, fireballOuter, shockwaveRing;
+    const smokeParticles = [];
+
+    // Particle systems
+    const vaporParticles = [];
+    const airParticles = [];
+    const VAPOR_COUNT = 230;
+    const AIR_COUNT = 80;
+
+    // 3D Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1622, 0.015);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(7.6, 5.2, 9.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.22;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0, 1.3, 0);
+      controls.minDistance = 4.5;
+      controls.maxDistance = 24;
+      controls.maxPolarAngle = Math.PI * 0.85;
+
+      // Bright Balanced Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.95));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      keyLight.position.set(10, 14, 12);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+      fillLight.position.set(-10, 8, -8);
+      scene.add(fillLight);
+
+      // Interior engine bay illumination
+      const bayLight = new THREE.PointLight(0xe0f2fe, 1.1, 14);
+      bayLight.position.set(0, 3.6, 0.5);
+      scene.add(bayLight);
+
+      // Dynamic Spark / Explosion Light
+      sparkLight = new THREE.PointLight(0x60a5fa, 0, 12);
+      sparkLight.position.set(-0.95, 0.72, -0.75);
+      scene.add(sparkLight);
+
+      // Subtle engineering grid under hull
+      const grid = new THREE.GridHelper(28, 28, 0x1e3a5f, 0x0f1e30);
+      grid.position.y = -1.35;
+      scene.add(grid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS
+    // =========================================================================
+    const mats = {
+      fiberglassHull: new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f, metalness: 0.25, roughness: 0.55, side: THREE.DoubleSide
+      }),
+      hullInner: new THREE.MeshStandardMaterial({
+        color: 0x334155, metalness: 0.2, roughness: 0.65, side: THREE.DoubleSide
+      }),
+      bulkhead: new THREE.MeshStandardMaterial({
+        color: 0x475569, metalness: 0.25, roughness: 0.6, transparent: true, opacity: 0.72, side: THREE.DoubleSide
+      }),
+      hatchGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8, transparent: true, opacity: 0.22, roughness: 0.2, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      hatchSolid: new THREE.MeshStandardMaterial({
+        color: 0x334155, metalness: 0.3, roughness: 0.55, transparent: true, opacity: 0.85, side: THREE.DoubleSide
+      }),
+      engineBlock: new THREE.MeshStandardMaterial({ color: 0x1e40af, metalness: 0.55, roughness: 0.42 }),
+      valveCover: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.78, roughness: 0.26 }),
+      exhaustManifold: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7, roughness: 0.48 }),
+      polishedMetal: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.18 }),
+      brassArrestor: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.28 }),
+      starterBody: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.72, roughness: 0.35 }),
+      copperWire: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.3, roughness: 0.5 }),
+      fuelTank: new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.45, roughness: 0.45 }),
+      hoseCorrugated: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.25, roughness: 0.75 }),
+      blowerHousing: new THREE.MeshPhysicalMaterial({
+        color: 0x00d2ff, transparent: true, opacity: 0.32, roughness: 0.18, metalness: 0.2,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      impellerBlade: new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.65, roughness: 0.25 }),
+      intakeDuctBlue: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.45, roughness: 0.25, side: THREE.DoubleSide
+      })
+    };
+
+    // =========================================================================
+    // 4. BUILD 3D BOAT HULL, ENGINE BAY, PETROL ENGINE & BLOWER SYSTEM
+    // =========================================================================
+    function buildSceneModel() {
+      // -----------------------------------------------------------------------
+      // A. V-SHAPED FIBERGLASS HULL & ENCLOSED ENGINE BAY (תא מנוע ושיפולים)
+      // -----------------------------------------------------------------------
+      const hullShape = new THREE.Shape();
+      // Outer V-hull profile in XY plane (deep bilge sump at Y = -0.8)
+      hullShape.moveTo(-3.6, 3.6);
+      hullShape.lineTo(-3.1, 0.8);
+      hullShape.lineTo(-0.85, -0.85);
+      hullShape.lineTo(0.85, -0.85);
+      hullShape.lineTo(3.1, 0.8);
+      hullShape.lineTo(3.6, 3.6);
+      // Inner wall thickness (0.22)
+      hullShape.lineTo(3.38, 3.6);
+      hullShape.lineTo(2.90, 0.92);
+      hullShape.lineTo(0.75, -0.62);
+      hullShape.lineTo(-0.75, -0.62);
+      hullShape.lineTo(-2.90, 0.92);
+      hullShape.lineTo(-3.38, 3.6);
+      hullShape.closePath();
+
+      const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 6.4, bevelEnabled: false });
+      hullGeo.translate(0, 0, -3.2);
+      const hullMesh = new THREE.Mesh(hullGeo, mats.fiberglassHull);
+      scene.add(hullMesh);
+
+      // Longitudinal Structural Stringers / Engine Bearers (קורות מנוע)
+      [-1.05, 1.05].forEach((xPos) => {
+        const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, 5.8), mats.hullInner);
+        stringer.position.set(xPos, 0.15, 0);
+        scene.add(stringer);
+      });
+
+      // Aft Bulkhead (מחיצה אחורית) & Fore Cutaway Bulkhead
+      const aftBulkhead = new THREE.Mesh(new THREE.BoxGeometry(6.4, 4.1, 0.18), mats.bulkhead);
+      aftBulkhead.position.set(0, 1.55, -2.55);
+      scene.add(aftBulkhead);
+
+      // Semi-transparent Removable Engine Hatch Cover (מכסה תא מנוע)
+      hatchCoverMesh = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.18, 6.4), mats.hatchGlass);
+      hatchCoverMesh.position.set(0, 3.68, 0);
+      scene.add(hatchCoverMesh);
+
+      // Front Cutaway Wall (shown when X-Ray is OFF)
+      hullFrontCutaway = new THREE.Mesh(new THREE.BoxGeometry(6.4, 4.1, 0.16), mats.hatchSolid);
+      hullFrontCutaway.position.set(0, 1.55, 3.15);
+      hullFrontCutaway.visible = !showCutaway;
+      scene.add(hullFrontCutaway);
+
+      // -----------------------------------------------------------------------
+      // B. INBOARD MARINE PETROL ENGINE (מנוע בנזין פנימי)
+      // -----------------------------------------------------------------------
+      engineGroup = new THREE.Group();
+      engineGroup.position.set(0, 1.05, 0.15);
+
+      // Engine Block & Oil Pan
+      const oilPan = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.55, 2.2), mats.starterBody);
+      oilPan.position.y = -0.35;
+      engineGroup.add(oilPan);
+
+      const block = new THREE.Mesh(new THREE.BoxGeometry(1.55, 1.15, 2.35), mats.engineBlock);
+      block.position.y = 0.45;
+      engineGroup.add(block);
+
+      // Valve Cover (מכסה שסתומים)
+      const valveCover = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.42, 2.15), mats.valveCover);
+      valveCover.position.y = 1.22;
+      engineGroup.add(valveCover);
+
+      // Water-Cooled Exhaust Manifold on Starboard (+X)
+      const exManifold = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 2.25, 16), mats.exhaustManifold);
+      exManifold.rotation.x = Math.PI / 2;
+      exManifold.position.set(0.95, 0.85, 0);
+      engineGroup.add(exManifold);
+
+      // Rear Flywheel Housing & Spinning Flywheel
+      const fwHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 0.45, 28, 1, true), mats.exhaustManifold);
+      fwHousing.rotation.x = Math.PI / 2;
+      fwHousing.position.set(0, 0.25, -1.35);
+      engineGroup.add(fwHousing);
+
+      flywheelMesh = new THREE.Group();
+      flywheelMesh.position.set(0, 0.25, -1.35);
+      const fwDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.78, 0.18, 28), mats.polishedMetal);
+      fwDisc.rotation.x = Math.PI / 2;
+      flywheelMesh.add(fwDisc);
+      for (let i = 0; i < 4; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.45, 0.24), mats.starterBody);
+        spoke.rotation.z = (i / 4) * Math.PI;
+        flywheelMesh.add(spoke);
+      }
+      engineGroup.add(flywheelMesh);
+
+      // Carburetor (קרבורטור) mounted on top-left of intake manifold
+      const carbBase = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.48, 0.55), mats.polishedMetal);
+      carbBase.position.set(-0.25, 1.62, 0.15);
+      engineGroup.add(carbBase);
+
+      // Backfire Flame Arrestor (מעכב להבה) - Distinct metallic ribbed mesh cylinder
+      const arrestorGroup = new THREE.Group();
+      arrestorGroup.position.set(-0.25, 2.02, 0.15);
+      const arrCore = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.34, 24), mats.brassArrestor);
+      arrestorGroup.add(arrCore);
+      // Ribbed flame-arresting fins
+      for (let i = -2; i <= 2; i++) {
+        const fin = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.022, 8, 28), mats.polishedMetal);
+        fin.rotation.x = Math.PI / 2;
+        fin.position.y = i * 0.06;
+        arrestorGroup.add(fin);
+      }
+      const arrTopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.06, 24), mats.polishedMetal);
+      arrTopCap.position.y = 0.19;
+      arrestorGroup.add(arrTopCap);
+      engineGroup.add(arrestorGroup);
+
+      // Ignition Distributor & 4 Spark Plug Wires
+      const distCap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.35, 14), mats.starterBody);
+      distCap.position.set(-0.75, 1.08, 0.65);
+      engineGroup.add(distCap);
+
+      for (let i = 0; i < 4; i++) {
+        const zPlug = -0.75 + i * 0.5;
+        const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.24, 10), mats.polishedMetal);
+        plug.position.set(-0.82, 0.82, zPlug);
+        plug.rotation.z = 0.6;
+        engineGroup.add(plug);
+
+        const wireCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.75, 1.24, 0.65),
+          new THREE.Vector3(-1.02, 1.15, (0.65 + zPlug) * 0.5),
+          new THREE.Vector3(-0.90, 0.88, zPlug)
+        ]);
+        engineGroup.add(new THREE.Mesh(new THREE.TubeGeometry(wireCurve, 12, 0.022, 6, false), mats.copperWire));
+      }
+
+      // Electrical Starter Motor (סטרטר) mounted LOW on port side near flywheel (spark hazard!)
+      const starterGroup = new THREE.Group();
+      starterGroup.position.set(-0.92, -0.22, -0.82);
+      const stCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.95, 18), mats.starterBody);
+      stCyl.rotation.x = Math.PI / 2;
+      starterGroup.add(stCyl);
+      const stSolenoid = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.62, 14), mats.brassArrestor);
+      stSolenoid.rotation.x = Math.PI / 2;
+      stSolenoid.position.set(-0.15, 0.24, 0.05);
+      starterGroup.add(stSolenoid);
+      engineGroup.add(starterGroup);
+
+      scene.add(engineGroup);
+
+      // Marine Fuel Tank behind aft bulkhead + Fuel Line to Carburetor
+      const fuelTank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.35, 0.95), mats.fuelTank);
+      fuelTank.position.set(-0.5, 1.05, -3.15);
+      scene.add(fuelTank);
+
+      const fuelLineCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.5, 1.75, -2.85),
+        new THREE.Vector3(-0.5, 2.45, -1.8),
+        new THREE.Vector3(-0.25, 2.65, 0.15)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(fuelLineCurve, 24, 0.04, 8, false), mats.brassArrestor));
+
+      // -----------------------------------------------------------------------
+      // C. BILGE BLOWER VENTILATION SYSTEM (מאוורר בילג' וצנרת אוורור)
+      // -----------------------------------------------------------------------
+      // 1. Fresh Air Intake Duct (כניסת אוויר צח) - Starboard upper cowl vent
+      const intakeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(3.55, 3.15, 1.35),
+        new THREE.Vector3(2.85, 3.15, 1.35),
+        new THREE.Vector3(2.45, 2.35, 1.35)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(intakeCurve, 20, 0.26, 14, false), mats.intakeDuctBlue));
+
+      // Cowl vent scoop on outer starboard hull
+      const cowlVent = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.25, 18), mats.polishedMetal);
+      cowlVent.rotation.z = Math.PI / 2;
+      cowlVent.position.set(3.62, 3.15, 1.35);
+      scene.add(cowlVent);
+
+      // 2. Inline Bilge Blower (מאוורר בילג' מוגן ניצוץ) mounted high on port side
+      const blowerPos = new THREE.Vector3(-2.35, 2.45, 0.85);
+      const blowerGroup = new THREE.Group();
+      blowerGroup.position.copy(blowerPos);
+
+      // Transparent cylindrical blower housing
+      const bHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.95, 24, 1, true), mats.blowerHousing);
+      blowerGroup.add(bHousing);
+
+      // End collars
+      [-0.46, 0.46].forEach((yOff) => {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.045, 10, 24), mats.polishedMetal);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = yOff;
+        blowerGroup.add(collar);
+      });
+
+      // Multi-blade spinning Impeller Fan inside Blower
+      blowerImpellerGroup = new THREE.Group();
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 16), mats.polishedMetal);
+      blowerImpellerGroup.add(hub);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.045), mats.impellerBlade);
+        blade.position.set(Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24);
+        blade.rotation.y = -a;
+        blade.rotation.x = 0.48; // Fan pitch angle
+        blowerImpellerGroup.add(blade);
+      }
+      blowerGroup.add(blowerImpellerGroup);
+      scene.add(blowerGroup);
+
+      // 3. Exhaust Duct from Blower Top -> Outer Port Hull Louvered Vent
+      const exhaustCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.35, 2.92, 0.85),
+        new THREE.Vector3(-2.65, 3.25, 0.85),
+        new THREE.Vector3(-3.55, 3.25, 0.85)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(exhaustCurve, 18, 0.26, 14, false), mats.hoseCorrugated));
+
+      // Outer Hull Exhaust Vent
+      const exVent = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.65, 0.65), mats.polishedMetal);
+      exVent.position.set(-3.62, 3.25, 0.85);
+      scene.add(exVent);
+
+      // 4. Low Bilge Pickup Hose (צינור יניקה תחתון) - Intact vs Detached (Fault 2)
+      lowerHoseIntactGroup = new THREE.Group();
+      const intactCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.35, 1.98, 0.85),
+        new THREE.Vector3(-2.15, 0.95, 0.85),
+        new THREE.Vector3(-1.35, -0.05, 0.65),
+        new THREE.Vector3(-0.35, -0.45, 0.45) // Reaches lowest point of bilge sump!
+      ]);
+      lowerHoseIntactGroup.add(new THREE.Mesh(new THREE.TubeGeometry(intactCurve, 32, 0.23, 14, false), mats.hoseCorrugated));
+      // Corrugated rings along hose
+      for (let i = 1; i < 16; i++) {
+        const pt = intactCurve.getPointAt(i / 16);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.025, 8, 16), mats.starterBody);
+        ring.position.copy(pt);
+        ring.rotation.x = Math.PI / 2;
+        lowerHoseIntactGroup.add(ring);
+      }
+      scene.add(lowerHoseIntactGroup);
+
+      // Detached / Short Hose (Fault 2: terminates high up at Y = 1.45, missing bottom vapors!)
+      lowerHoseDetachedGroup = new THREE.Group();
+      const shortCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.35, 1.98, 0.85),
+        new THREE.Vector3(-2.25, 1.55, 0.85)
+      ]);
+      lowerHoseDetachedGroup.add(new THREE.Mesh(new THREE.TubeGeometry(shortCurve, 10, 0.23, 14, false), mats.hoseCorrugated));
+      const tornRing = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 8, 16), mats.copperWire);
+      tornRing.position.set(-2.25, 1.55, 0.85);
+      tornRing.rotation.x = Math.PI / 2;
+      lowerHoseDetachedGroup.add(tornRing);
+      lowerHoseDetachedGroup.visible = false;
+      scene.add(lowerHoseDetachedGroup);
+
+      // -----------------------------------------------------------------------
+      // D. STARTER SPARK & 3D EXPLOSION EFFECT
+      // -----------------------------------------------------------------------
+      sparkGroup = new THREE.Group();
+      sparkGroup.position.set(-0.95, 0.72, -0.75);
+      sparkGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), new THREE.MeshBasicMaterial({ color: 0xffffff })));
+      sparkGroup.add(new THREE.Mesh(new THREE.SphereGeometry(0.48, 12, 12), new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, depthWrite: false })));
+      sparkGroup.visible = false;
+      scene.add(sparkGroup);
+
+      explosionGroup = new THREE.Group();
+      explosionGroup.position.set(0, 0.85, 0);
+      fireballCore = new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      fireballOuter = new THREE.Mesh(
+        new THREE.SphereGeometry(1.3, 20, 20),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.78, depthWrite: false })
+      );
+      shockwaveRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.1, 0.14, 12, 32),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.8, depthWrite: false })
+      );
+      shockwaveRing.rotation.x = Math.PI / 2;
+      explosionGroup.add(fireballCore, fireballOuter, shockwaveRing);
+      explosionGroup.visible = false;
+      scene.add(explosionGroup);
+
+      // Rising Dark Smoke Particles after explosion
+      const smokeGeo = new THREE.SphereGeometry(0.32, 10, 10);
+      for (let i = 0; i < 36; i++) {
+        const sMat = new THREE.MeshBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0, depthWrite: false });
+        const sMesh = new THREE.Mesh(smokeGeo, sMat);
+        scene.add(sMesh);
+        smokeParticles.push({
+          mesh: sMesh, mat: sMat,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: 1.4 + Math.random() * 1.8,
+          vz: (Math.random() - 0.5) * 1.4,
+          life: Math.random()
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // E. HEAVY GASOLINE VAPOR PARTICLES & FRESH AIR PARTICLES
+      // -----------------------------------------------------------------------
+      const vGeo = new THREE.SphereGeometry(0.115, 8, 8);
+      for (let i = 0; i < VAPOR_COUNT; i++) {
+        const vMat = new THREE.MeshBasicMaterial({
+          color: 0xf59e0b, transparent: true, opacity: 0.72, depthWrite: false
+        });
+        const vMesh = new THREE.Mesh(vGeo, vMat);
+        // Initialize pooled densely in the bottom bilge sump
+        vMesh.position.set(
+          (Math.random() - 0.5) * 2.4,
+          -0.52 + Math.random() * 1.25,
+          (Math.random() - 0.5) * 3.8
+        );
+        scene.add(vMesh);
+        vaporParticles.push({
+          mesh: vMesh, mat: vMat,
+          state: 'pooled', // 'sinking' | 'pooled' | 'extracting' | 'exhausted'
+          extractT: Math.random(),
+          driftPhase: Math.random() * Math.PI * 2,
+          speed: 0.6 + Math.random() * 0.5
+        });
+      }
+
+      const aGeo = new THREE.SphereGeometry(0.085, 8, 8);
+      for (let i = 0; i < AIR_COUNT; i++) {
+        const aMat = new THREE.MeshBasicMaterial({
+          color: 0x00d2ff, transparent: true, opacity: 0.78, depthWrite: false
+        });
+        const aMesh = new THREE.Mesh(aGeo, aMat);
+        aMesh.visible = false;
+        scene.add(aMesh);
+        airParticles.push({
+          mesh: aMesh, mat: aMat,
+          progress: Math.random(),
+          speed: 0.5 + Math.random() * 0.45,
+          jitterX: (Math.random() - 0.5) * 1.4,
+          jitterZ: (Math.random() - 0.5) * 1.6
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // F. 3D PROJECTED HEBREW + ENGLISH LABELS
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'מאוורר בילג\' / Bilge Blower',    cls: 'safe',   pos: new THREE.Vector3(-2.35, 2.95, 1.35) },
+        { text: 'צינור יניקה תחתון / Low Pickup',   cls: 'safe',   pos: new THREE.Vector3(-1.45, 0.15, 0.95) },
+        { text: 'מעכב להבה / Flame Arrestor',       cls: '',       pos: new THREE.Vector3(-0.25, 3.35, 0.25) },
+        { text: 'קרבורטור / Carburetor',            cls: '',       pos: new THREE.Vector3(-0.25, 2.55, 0.65) },
+        { text: 'סטרטר / Starter Motor',            cls: 'danger', pos: new THREE.Vector3(-1.15, 0.72, -0.85) },
+        { text: 'אדי בנזין כבדים / Heavy Vapors',   cls: 'vapor',  pos: new THREE.Vector3(0.45, -0.35, 1.65) },
+        { text: 'כניסת אוויר צח / Fresh Air Intake',cls: 'safe',   pos: new THREE.Vector3(3.45, 3.55, 1.35) },
+        { text: 'פתח פליטה / Exhaust Vent',         cls: '',       pos: new THREE.Vector3(-3.65, 3.65, 0.85) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE SIMULATION, PARTICLES, EXPLOSION & TELEMETRY
+    // =========================================================================
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+
+      // 1. Blower Impeller Rotation & Vapor Extraction Logic
+      if (blowerOn && engineState !== 'exploded') {
+        blowerImpellerGroup.rotation.y += dt * 22;
+
+        // 4:00 -> 0:00 accelerated countdown (~8 real seconds at 1.0x)
+        if (timerSeconds > 0) {
+          timerSeconds = Math.max(0, timerSeconds - dt * 30);
+        }
+
+        if (!hoseDetached) {
+          // Intact low pickup hose efficiently clears heavy vapors to 0%
+          vaporConcentration = Math.max(0, vaporConcentration - dt * 11.5);
+        } else {
+          // Fault 2: Short/detached hose leaves heavy vapors trapped at bottom (>58%)!
+          vaporConcentration = Math.max(58, vaporConcentration - dt * 2.5);
+        }
+      } else if (engineState === 'off') {
+        // Slowly accumulate heavy vapors again when blower is OFF
+        vaporConcentration = Math.min(82, vaporConcentration + dt * 1.4);
+      }
+
+      // 2. Engine Running Animation (Flywheel spin + subtle vibration)
+      if (engineState === 'running') {
+        flywheelMesh.rotation.z -= dt * 18;
+        engineGroup.position.x = Math.sin(performance.now() * 0.05) * 0.015;
+      } else {
+        engineGroup.position.x = 0;
+      }
+
+      // 3. Starter Spark & Explosion Sequence
+      if (sparkTimer > 0) {
+        sparkTimer -= deltaSec;
+        sparkGroup.visible = true;
+        sparkGroup.rotation.z += deltaSec * 30;
+        sparkLight.color.setHex(0x60a5fa);
+        sparkLight.intensity = 6.0;
+      } else if (engineState !== 'exploded') {
+        sparkGroup.visible = false;
+        sparkLight.intensity = 0;
+      }
+
+      if (engineState === 'exploded') {
+        explosionTime += deltaSec;
+        if (explosionTime < 1.8) {
+          explosionGroup.visible = true;
+          const s = 0.5 + explosionTime * 2.8;
+          fireballCore.scale.setScalar(s * 0.85);
+          fireballOuter.scale.setScalar(s * 1.15);
+          shockwaveRing.scale.setScalar(1 + explosionTime * 4.2);
+
+          const fade = Math.max(0, 1 - explosionTime / 1.8);
+          fireballCore.material.opacity = fade;
+          fireballOuter.material.opacity = fade * 0.8;
+          shockwaveRing.material.opacity = fade * 0.85;
+
+          sparkLight.color.setHex(0xff5500);
+          sparkLight.intensity = fade * 10;
+
+          // Subtle camera shake during blast
+          if (explosionTime < 0.7) {
+            camera.position.x += (Math.random() - 0.5) * 0.14;
+            camera.position.y += (Math.random() - 0.5) * 0.14;
+          }
+        } else {
+          explosionGroup.visible = false;
+          sparkLight.intensity = 0;
+        }
+
+        // Animate rising black smoke
+        for (let i = 0; i < smokeParticles.length; i++) {
+          const sp = smokeParticles[i];
+          sp.life = (sp.life + deltaSec * 0.45) % 1;
+          sp.mesh.position.set(
+            sp.vx * sp.life * 2.2,
+            0.6 + sp.vy * sp.life * 2.8,
+            sp.vz * sp.life * 2.2
+          );
+          sp.mesh.scale.setScalar(0.6 + sp.life * 1.8);
+          sp.mat.opacity = Math.sin(sp.life * Math.PI) * 0.65;
+        }
+      } else {
+        explosionGroup.visible = false;
+        for (let i = 0; i < smokeParticles.length; i++) {
+          smokeParticles[i].mat.opacity = 0;
+        }
+      }
+
+      // 4. Heavy Gasoline Vapor Particles
+      const activeVaporCount = Math.floor((vaporConcentration / 100) * VAPOR_COUNT);
+      const timeSec = performance.now() * 0.001;
+
+      for (let i = 0; i < VAPOR_COUNT; i++) {
+        const vp = vaporParticles[i];
+        if (i >= activeVaporCount || engineState === 'exploded') {
+          vp.mesh.visible = false;
+          continue;
+        }
+        vp.mesh.visible = true;
+
+        if (blowerOn && !hoseDetached && i % 3 === 0) {
+          // Being sucked into bottom pickup hose -> up through blower -> out hull exhaust vent!
+          vp.extractT = (vp.extractT + dt * vp.speed * 0.85) % 1;
+          const t = vp.extractT;
+          if (t < 0.45) {
+            const u = t / 0.45;
+            vp.mesh.position.set(
+              THREE.MathUtils.lerp(-0.35, -2.35, u),
+              THREE.MathUtils.lerp(-0.45, 2.0, u),
+              THREE.MathUtils.lerp(0.45, 0.85, u)
+            );
+          } else if (t < 0.72) {
+            const u = (t - 0.45) / 0.27;
+            vp.mesh.position.set(-2.35, THREE.MathUtils.lerp(2.0, 3.15, u), 0.85);
+          } else {
+            const u = (t - 0.72) / 0.28;
+            vp.mesh.position.set(
+              THREE.MathUtils.lerp(-2.35, -4.6, u),
+              3.25 + Math.sin(u * 4) * 0.15,
+              0.85 + (Math.random() - 0.5) * 0.05
+            );
+          }
+          vp.mat.opacity = 0.78;
+        } else {
+          // Gravity pulls vapors down into the bilge sump around the starter motor
+          vp.mesh.position.y -= dt * 0.35;
+          if (vp.mesh.position.y < -0.52) {
+            // Pool densely at bottom with gentle horizontal swirl
+            vp.mesh.position.y = -0.52 + Math.random() * 0.35;
+          }
+          vp.mesh.position.x += Math.sin(timeSec * 1.2 + vp.driftPhase) * dt * 0.22;
+          vp.mesh.position.z += Math.cos(timeSec * 1.1 + vp.driftPhase) * dt * 0.22;
+
+          // Keep inside V-hull boundaries
+          vp.mesh.position.x = THREE.MathUtils.clamp(vp.mesh.position.x, -1.6, 1.6);
+          vp.mesh.position.z = THREE.MathUtils.clamp(vp.mesh.position.z, -2.1, 2.2);
+
+          // Periodically respawn a few particles near carburetor to show vapor source sinking
+          if (Math.random() < dt * 0.18) {
+            vp.mesh.position.set(-0.25 + (Math.random() - 0.5) * 0.8, 2.35, 0.15 + (Math.random() - 0.5) * 0.8);
+          }
+          vp.mat.opacity = 0.68;
+        }
+      }
+
+      // 5. Fresh Air Flow Particles (when Blower is ON)
+      for (let i = 0; i < AIR_COUNT; i++) {
+        const ap = airParticles[i];
+        if (!blowerOn || engineState === 'exploded') {
+          ap.mesh.visible = false;
+          continue;
+        }
+        ap.mesh.visible = true;
+        ap.progress = (ap.progress + dt * ap.speed * 0.75) % 1;
+        const t = ap.progress;
+
+        if (t < 0.35) {
+          const u = t / 0.35;
+          ap.mesh.position.set(
+            THREE.MathUtils.lerp(3.6, 2.45, u),
+            THREE.MathUtils.lerp(3.15, 2.35, u),
+            1.35 + ap.jitterZ * 0.15
+          );
+        } else {
+          const u = (t - 0.35) / 0.65;
+          // If hose is detached, air short-circuits across the TOP only, leaving bottom bilge unventilated!
+          const targetY = hoseDetached ? 1.75 : -0.25;
+          ap.mesh.position.set(
+            THREE.MathUtils.lerp(2.45, -2.15, u) + Math.sin(u * 6) * 0.2,
+            THREE.MathUtils.lerp(2.35, targetY, u),
+            THREE.MathUtils.lerp(1.35, 0.85, u) + ap.jitterZ * (1 - u) * 0.6
+          );
+        }
+      }
+
+      // 6. Update Telemetry HUD
+      updateTelemetryUI();
+
+      // 7. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    function updateTelemetryUI() {
+      const pct = Math.round(vaporConcentration);
+      const pctText = document.getElementById('vapor-pct-text');
+      const bar = document.getElementById('vapor-bar');
+      pctText.textContent = `${pct}%`;
+      bar.style.width = `${pct}%`;
+
+      if (pct <= 15) {
+        pctText.className = 'font-extrabold text-emerald-400 tabular-nums';
+        bar.className = 'h-full rounded-full bg-emerald-500 transition-all duration-150';
+      } else if (pct <= 30) {
+        pctText.className = 'font-extrabold text-amber-400 tabular-nums';
+        bar.className = 'h-full rounded-full bg-amber-500 transition-all duration-150';
+      } else {
+        pctText.className = 'font-extrabold text-red-400 tabular-nums';
+        bar.className = 'h-full rounded-full bg-red-500 transition-all duration-150';
+      }
+
+      // Format 4:00 countdown timer
+      const mins = Math.floor(timerSeconds / 60);
+      const secs = Math.floor(timerSeconds % 60);
+      document.getElementById('timer-display').textContent =
+        `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      // Engine State & Header Badge
+      const engEl = document.getElementById('engine-state-text');
+      const badge = document.getElementById('header-status-badge');
+
+      if (engineState === 'exploded') {
+        engEl.textContent = 'התפוצצות!';
+        engEl.className = 'text-xs font-extrabold text-red-400 mt-0.5';
+        badge.textContent = '💥 פיצוץ בבילג\'!';
+        badge.className = 'shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-red-600/35 border-red-400 text-red-200';
+      } else if (engineState === 'running') {
+        engEl.textContent = 'פועל תקין ✅';
+        engEl.className = 'text-xs font-extrabold text-emerald-400 mt-0.5';
+        badge.textContent = '✅ מנוע פועל בטוח';
+        badge.className = 'shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-emerald-500/25 border-emerald-400/70 text-emerald-200';
+      } else {
+        engEl.textContent = 'כבוי';
+        engEl.className = 'text-xs font-extrabold text-slate-300 mt-0.5';
+        if (pct <= 10) {
+          badge.textContent = '✅ בטוח להתנעה';
+          badge.className = 'shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-emerald-500/25 border-emerald-400/70 text-emerald-200';
+        } else if (blowerOn) {
+          badge.textContent = '🌀 מאוורר פועל...';
+          badge.className = 'shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-sky-500/25 border-sky-400/70 text-sky-200';
+        } else {
+          badge.textContent = '⚠️ סכנת פיצוץ!';
+          badge.className = 'shrink-0 px-2.5 py-1 rounded-xl text-xs font-extrabold border bg-red-500/25 border-red-400/70 text-red-300';
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. USER ACTIONS & EXAM SCENARIOS
+    // =========================================================================
+    function updateBlowerButtonUI() {
+      const btn = document.getElementById('btn-blower');
+      const txt = document.getElementById('blower-btn-text');
+      if (blowerOn) {
+        btn.className = 'w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer';
+        txt.textContent = 'כבה מאוורר בילג\' (פועל)';
+      } else {
+        btn.className = 'w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer';
+        txt.textContent = 'הפעל מאוורר בילג\' (Blower)';
+      }
+    }
+
+    function attemptEngineStart() {
+      if (engineState === 'exploded') return;
+
+      if (vaporConcentration > 25) {
+        // Trigger starter spark -> immediate bilge explosion!
+        sparkTimer = 0.35;
+        engineState = 'exploded';
+        explosionTime = 0;
+        blowerOn = false;
+        updateBlowerButtonUI();
+        document.getElementById('explosion-banner').classList.remove('hidden');
+        document.getElementById('bottom-info-text').textContent =
+          'תקלה חמורה: ניצוץ מהסטרטר הצית את אדי הבנזין הכבדים בשיפולים! חובה לאוורר 4 דקות ולבדוק ריח לפני סיבוב המפתח.';
+      } else if (vaporConcentration <= 15) {
+        engineState = 'running';
+        document.getElementById('bottom-info-text').textContent =
+          'מצוין! תא המנוע מאוורר ונקי מאדי דלק. המנוע הותנע בבטחה (מעכב הלהבה על הקרבורטור מגן מפני להבה חוזרת).';
+      } else {
+        document.getElementById('bottom-info-text').textContent =
+          'ריכוז האדים עדיין גבוה מדי (מעל 15%)! המתן להשלמת 4 דקות אוורור עד שהריכוז ירד לאזור הירוק.';
+      }
+    }
+
+    function resetScenario(scenario = 'normal') {
+      engineState = 'off';
+      explosionTime = 0;
+      sparkTimer = 0;
+      vaporConcentration = 78;
+      timerSeconds = 240;
+      document.getElementById('explosion-banner').classList.add('hidden');
+
+      // Highlight selected scenario button
+      document.querySelectorAll('.scenario-btn').forEach((btn) => {
+        const active = btn.dataset.scenario === scenario;
+        btn.className = active
+          ? 'scenario-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-sky-500/25 border-sky-400/80 text-sky-200'
+          : 'scenario-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+
+      if (scenario === 'normal') {
+        hoseDetached = false;
+        blowerOn = false;
+        lowerHoseIntactGroup.visible = true;
+        lowerHoseDetachedGroup.visible = false;
+        document.getElementById('bottom-info-text').textContent =
+          'מצב תקין: הפעל את מאוורר הבילג\' (Blower) למשך 4 דקות עד שריכוז האדים ירד לאפס, ולאחר מכן סובב את מפתח ההתנעה בבטחה.';
+      } else if (scenario === 'no_vent') {
+        hoseDetached = false;
+        blowerOn = false;
+        lowerHoseIntactGroup.visible = true;
+        lowerHoseDetachedGroup.visible = false;
+        updateBlowerButtonUI();
+        attemptEngineStart();
+        return;
+      } else if (scenario === 'short_hose') {
+        hoseDetached = true;
+        blowerOn = true;
+        lowerHoseIntactGroup.visible = false;
+        lowerHoseDetachedGroup.visible = true;
+        document.getElementById('bottom-info-text').textContent =
+          'תקלה 2 (צינור יניקה מנותק/קצר): שים לב! למרות שהמאוורר פועל, האוויר הצח זורם רק למעלה ואדי הבנזין הכבדים נשארים כלואים בתחתית הבילג\' — התנעה תגרום לפיצוץ!';
+      }
+
+      updateBlowerButtonUI();
+    }
+
+    function initControlsUI() {
+      document.getElementById('btn-blower').addEventListener('click', () => {
+        if (engineState === 'exploded') return;
+        blowerOn = !blowerOn;
+        updateBlowerButtonUI();
+      });
+
+      document.getElementById('btn-start-engine').addEventListener('click', attemptEngineStart);
+      document.getElementById('btn-reset').addEventListener('click', () => resetScenario('normal'));
+      document.getElementById('btn-banner-reset').addEventListener('click', () => resetScenario('normal'));
+
+      document.querySelectorAll('.scenario-btn').forEach((btn) => {
+        btn.addEventListener('click', () => resetScenario(btn.dataset.scenario));
+      });
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(1)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        hatchCoverMesh.material = showCutaway ? mats.hatchGlass : mats.hatchSolid;
+        hullFrontCutaway.visible = !showCutaway;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camera.position.set(7.6, 5.2, 9.8);
+        controls.target.set(0, 1.3, 0);
+        controls.update();
+      });
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildSceneModel();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

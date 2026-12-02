@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #11: משאבות שיפולים (Bilge Pumps) ובקרת נזקים</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #152b45 0%, #0b1623 65%, #050a12 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Maritime Glassmorphism Panels */
+    .glass-panel {
+      background: rgba(17, 34, 54, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 22, 35, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .part-label.amber::before  { background: #f59e0b; }
+    .part-label.danger::before { background: #ef4444; }
+    .part-label.safe::before   { background: #10b981; }
+
+    /* Alarm Animations */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.75); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.15s infinite;
+    }
+
+    @keyframes ledBlink {
+      0%, 100% { opacity: 1; box-shadow: 0 0 12px #ef4444; }
+      50%      { opacity: 0.25; box-shadow: 0 0 2px #ef4444; }
+    }
+    .led-blink {
+      animation: ledBlink 0.7s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left: Bilge Control Panel Widget -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-2 mb-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-300 text-base shrink-0">🛟</span>
+        <div>
+          <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">משאבות שיפולים ובקרת נזקים</h1>
+          <p class="text-[10px] text-sky-300/90 font-medium">מודול #11 • לוח פיקוד בילג'</p>
+        </div>
+      </div>
+      <!-- Warning Indicator LED -->
+      <div class="flex flex-col items-center">
+        <div id="bilge-led" class="w-4 h-4 rounded-full bg-slate-800 border border-slate-600 transition-all"></div>
+        <span class="text-[9px] text-slate-400 mt-0.5">חיווי</span>
+      </div>
+    </div>
+
+    <!-- 3-Way Switch: AUTO / OFF / MANUAL -->
+    <div class="mb-2.5">
+      <div class="text-[10.5px] text-slate-300 font-semibold mb-1">מפסק בילג' תלת-מצבי (3-Way Switch):</div>
+      <div class="grid grid-cols-3 gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700/60">
+        <button id="sw-auto" class="sw-btn py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-sky-500 text-slate-950 shadow">
+          AUTO
+        </button>
+        <button id="sw-off" class="sw-btn py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white">
+          OFF
+        </button>
+        <button id="sw-manual" class="sw-btn py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white">
+          MANUAL
+        </button>
+      </div>
+    </div>
+
+    <!-- Manual Diaphragm Pump Toggle -->
+    <button id="btn-manual-pump" class="w-full mb-2.5 py-1.5 px-2.5 rounded-xl bg-slate-800/90 hover:bg-amber-500/25 border border-slate-600/70 hover:border-amber-400/70 text-amber-200 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5">
+      <span>💪</span>
+      <span id="manual-pump-text">הפעל משאבת דיאפרגמה ידנית</span>
+    </button>
+
+    <!-- Live Meters: Water Level (cm) & Flow Rate (L/min) -->
+    <div class="grid grid-cols-2 gap-1.5 text-center">
+      <div id="card-water" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">מפלס מים בבילג'</div>
+        <div id="hud-water-cm" class="text-base font-extrabold text-sky-300 tabular-nums" dir="ltr">12 cm</div>
+      </div>
+      <div class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60">
+        <div class="text-[10px] text-slate-400">ספיקת שאיבה</div>
+        <div id="hud-flow-lpm" class="text-base font-extrabold text-emerald-300 tabular-nums" dir="ltr">0 L/min</div>
+      </div>
+    </div>
+
+    <!-- Water Level Bar -->
+    <div class="mt-2">
+      <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-700">
+        <div id="water-bar" class="h-full bg-sky-400 transition-all duration-150" style="width: 24%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none mt-0.5">🚨</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right: Controls & Exam Fault Simulator -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse Toggle -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400 text-base">🔧</span>
+        <span class="text-sm font-bold text-white">תקלות למבחן ושליטה</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Exam Fault Simulator (4 Scenarios) -->
+      <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/55">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">תרחישי תקלות למבחן הסקיפרים:</div>
+        <div class="space-y-1.5" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. מצב תקין (AUTO)
+          </button>
+          <button data-fault="stuck_float" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            2. מפסק מצוף תקוע (Stuck Float)
+          </button>
+          <button data-fault="siphon_effect" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            3. אפקט סיפון (ללא אל-חזור/קשת)
+          </button>
+          <button data-fault="hull_breach" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            4. פריצת מים בגוף (בקרת נזקים)
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Wooden Plug Action (Visible in Hull Breach Mode) -->
+      <div id="plug-action-box" class="hidden bg-amber-950/65 rounded-xl p-2.5 border border-amber-400/70">
+        <p class="text-[11px] text-amber-100 mb-2 leading-snug">
+          פריצת מים מתחת לקו המים! קצב חדירת המים גבוה מספיקת המשאבה. החדר פקק עץ חרוטי לעצירת ההצפה!
+        </p>
+        <button id="btn-insert-plug" class="w-full py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/25 transition cursor-pointer">
+          🪵 החדר פקק עץ חרוטי (Wooden Plug)
+        </button>
+      </div>
+
+      <!-- Playback & Speed Controls -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+            ⏸ השהה
+          </button>
+          <button id="btn-reset-cam" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+            🎥 איפוס מצלמה
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+            <span>מהירות סימולציה</span>
+            <span id="speed-display" class="text-sky-300 font-bold tabular-nums" dir="ltr">1.0x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.1" max="2.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="flex items-center justify-between bg-slate-800/75 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">חתך שקוף</span>
+            <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-800/75 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">תוויות חלקים</span>
+            <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cam-overview" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎥 מבט כללי
+        </button>
+        <button id="btn-cam-pump" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔍 משאבה ומצוף
+        </button>
+        <button id="btn-cam-breach" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🪵 פריצה ופקק
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Contextual Skipper Knowledge Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-5xl rounded-2xl px-4 py-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="shrink-0 px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/45 text-sky-300 font-bold text-[11px]">דגש למבחן:</span>
+        <span id="bottom-tip-text" class="text-slate-200 leading-snug">
+          במצב AUTO, מפסק המצוף עולה עם מפלס המים ומפעיל את המשאבה הצנטריפוגלית אוטומטית. קשת מניעת הסיפון ושסתום האל-חזור מונעים ממי הים לחזור לשיפולים כשהמשאבה נעצרת.
+        </span>
+      </div>
+      <div class="shrink-0 flex items-center gap-3 text-[11px] text-slate-300">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>שאיבה החוצה</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-red-500 inline-block"></span>זרימה חוזרת (סיפון)</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let switchMode = 'AUTO';           // 'AUTO' | 'OFF' | 'MANUAL'
+    let manualPumpActive = false;
+    let faultMode = 'normal';          // 'normal' | 'stuck_float' | 'siphon_effect' | 'hull_breach'
+
+    let waterLevelCm = 12.0;           // 0 cm to 50 cm
+    let electricPumpRunning = false;
+    let floatLatchedOn = false;        // Hysteresis for automatic float switch (ON at 22cm, OFF at 7cm)
+    let plugInserted = false;
+    let plugAnimT = 0;                 // 0 = outside ready, 1 = driven tightly into hull breach
+
+    // Camera transition
+    let camLerpActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    // Three.js Objects
+    let scene, camera, renderer, controls;
+    let bilgeWaterMesh, hullFrontCutaway;
+    let pumpHousingMat, impellerGroup;
+    let floatArmPivot;
+    let manualHandlePivot, diaphragmMesh;
+    let nonReturnFlapPivot;
+    let breachHoleGroup, woodenPlugGroup;
+    let dischargeCurve;
+
+    // Particles
+    const hoseParticles = [];
+    const breachParticles = [];
+    const outletSprayParticles = [];
+
+    // 3D Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1623, 0.013);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(1.4, 4.6, 12.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0.2, 1.35, 0);
+      controls.minDistance = 4.2;
+      controls.maxDistance = 24;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      controls.addEventListener('start', () => {
+        camLerpActive = false;
+      });
+
+      // Bright Balanced Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e3a5f, 0.95));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.58));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 15, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 0.42);
+      rimLight.position.set(0, 6, -12);
+      scene.add(rimLight);
+
+      const grid = new THREE.GridHelper(28, 28, 0x1e3a5f, 0x0d1c2e);
+      grid.position.y = -1.25;
+      scene.add(grid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS
+    // =========================================================================
+    const mats = {
+      hullFiberglass: new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.25, roughness: 0.55, side: THREE.DoubleSide }),
+      bulkhead: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.22, roughness: 0.62, side: THREE.DoubleSide }),
+      hullFrontSolid: new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f, transparent: true, opacity: 0.82, roughness: 0.5, side: THREE.DoubleSide
+      }),
+      seaSurface: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.24, roughness: 0.14, side: THREE.DoubleSide, depthWrite: false
+      }),
+      bilgeWater: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.52, roughness: 0.12, metalness: 0.05, side: THREE.DoubleSide
+      }),
+      pumpBlue: new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.45, roughness: 0.35 }),
+      impellerYellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.35, roughness: 0.35 }),
+      floatWhite: new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.15, roughness: 0.35 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.24 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.24 }),
+      rubberBlack: new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.1, roughness: 0.85 }),
+      redHandle: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.3, roughness: 0.4 }),
+      woodPlug: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.05, roughness: 0.78 }),
+      hoseGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8, transparent: true, opacity: 0.30, roughness: 0.16, side: THREE.DoubleSide, depthWrite: false
+      }),
+      valveGlass: new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.10, side: THREE.DoubleSide, depthWrite: false
+      })
+    };
+
+    pumpHousingMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0ea5e9, transparent: true, opacity: 0.30, roughness: 0.2, metalness: 0.25,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    // =========================================================================
+    // 4. BUILD 3D BILGE COMPARTMENT, PUMPS, VALVES & DAMAGE CONTROL MODEL
+    // =========================================================================
+    function buildBilgeScene() {
+      // -----------------------------------------------------------------------
+      // A. CUTAWAY BOAT HULL BILGE COMPARTMENT & DYNAMIC WATER LEVEL
+      // -----------------------------------------------------------------------
+      const hullShape = new THREE.Shape();
+      hullShape.moveTo(-4.4, 3.8);
+      hullShape.lineTo(-4.1, 0.3);
+      hullShape.lineTo(-1.8, -0.75);
+      hullShape.lineTo(1.8, -0.75);
+      hullShape.lineTo(4.1, 0.3);
+      hullShape.lineTo(4.4, 3.8);
+      hullShape.lineTo(4.14, 3.8);
+      hullShape.lineTo(3.86, 0.42);
+      hullShape.lineTo(1.70, -0.52);
+      hullShape.lineTo(-1.70, -0.52);
+      hullShape.lineTo(-3.86, 0.42);
+      hullShape.lineTo(-4.14, 3.8);
+      hullShape.closePath();
+
+      const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 4.8, bevelEnabled: false });
+      hullGeo.translate(0, 0, -2.4);
+      scene.add(new THREE.Mesh(hullGeo, mats.hullFiberglass));
+
+      // Back Bulkhead (מחיצה אחורית)
+      const backBulkhead = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.2, 0.18), mats.bulkhead);
+      backBulkhead.position.set(0, 1.55, -2.35);
+      scene.add(backBulkhead);
+
+      // Front Cutaway Wall (hidden when Cutaway X-Ray is ON)
+      hullFrontCutaway = new THREE.Mesh(new THREE.BoxGeometry(8.2, 4.2, 0.16), mats.hullFrontSolid);
+      hullFrontCutaway.position.set(0, 1.55, 2.35);
+      hullFrontCutaway.visible = !showCutaway;
+      scene.add(hullFrontCutaway);
+
+      // Outside Sea Waterline Plane at y = 1.65 (hull breach is below waterline, outlet is above!)
+      const seaLeft = new THREE.Mesh(new THREE.PlaneGeometry(8, 12), mats.seaSurface);
+      seaLeft.rotation.x = -Math.PI / 2;
+      seaLeft.position.set(-8.2, 1.65, 0);
+      scene.add(seaLeft);
+
+      const seaRight = new THREE.Mesh(new THREE.PlaneGeometry(8, 12), mats.seaSurface);
+      seaRight.rotation.x = -Math.PI / 2;
+      seaRight.position.set(8.2, 1.65, 0);
+      scene.add(seaRight);
+
+      // Dynamic Bilge Water Volume inside compartment (anchored at floor y = -0.50)
+      const waterGeo = new THREE.BoxGeometry(5.6, 1.0, 4.45);
+      waterGeo.translate(0, 0.5, 0);
+      bilgeWaterMesh = new THREE.Mesh(waterGeo, mats.bilgeWater);
+      bilgeWaterMesh.position.set(0, -0.50, 0);
+      bilgeWaterMesh.scale.y = 0.45;
+      scene.add(bilgeWaterMesh);
+
+      // -----------------------------------------------------------------------
+      // B. ELECTRIC CENTRIFUGAL BILGE PUMP (משאבה צנטריפוגלית חשמלית)
+      // -----------------------------------------------------------------------
+      const pumpGroup = new THREE.Group();
+      pumpGroup.position.set(-0.35, -0.50, 0.35);
+
+      // Perforated Bottom Strainer Basket
+      const strainer = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.28, 24), mats.rubberBlack);
+      strainer.position.y = 0.14;
+      pumpGroup.add(strainer);
+
+      // Lower Volute Chamber (Cutaway revealing spinning impeller!)
+      const volute = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.36, 24, 1, true), pumpHousingMat);
+      volute.position.y = 0.46;
+      pumpGroup.add(volute);
+
+      // Spinning Centrifugal Impeller Blades inside Volute
+      impellerGroup = new THREE.Group();
+      impellerGroup.position.y = 0.44;
+      const impHub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 16), mats.steel);
+      impellerGroup.add(impHub);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.20, 0.055), mats.impellerYellow);
+        blade.position.set(Math.cos(a) * 0.26, 0, Math.sin(a) * 0.26);
+        blade.rotation.y = -a + 0.35;
+        impellerGroup.add(blade);
+      }
+      pumpGroup.add(impellerGroup);
+
+      // Upper Electric Motor Cap
+      const motorCap = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.72, 24), mats.pumpBlue);
+      motorCap.position.y = 1.00;
+      pumpGroup.add(motorCap);
+
+      scene.add(pumpGroup);
+
+      // -----------------------------------------------------------------------
+      // C. AUTOMATIC FLOAT SWITCH (מפסק מצוף) HINGED NEXT TO PUMP
+      // -----------------------------------------------------------------------
+      const floatBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.52), mats.rubberBlack);
+      floatBase.position.set(0.95, -0.44, 0.35);
+      scene.add(floatBase);
+
+      floatArmPivot = new THREE.Group();
+      floatArmPivot.position.set(0.55, -0.34, 0.35);
+      const floatBody = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.22, 0.42), mats.floatWhite);
+      floatBody.position.set(0.38, 0.08, 0);
+      floatArmPivot.add(floatBody);
+
+      const floatStripe = new THREE.Mesh(new THREE.BoxGeometry(0.79, 0.06, 0.43), mats.pumpBlue);
+      floatStripe.position.set(0.38, 0.16, 0);
+      floatArmPivot.add(floatStripe);
+      scene.add(floatArmPivot);
+
+      // -----------------------------------------------------------------------
+      // D. MANUAL DIAPHRAGM BILGE PUMP (משאבת דיאפרגמה ידנית) ON BULKHEAD
+      // -----------------------------------------------------------------------
+      const manualGroup = new THREE.Group();
+      manualGroup.position.set(-1.65, 2.05, -2.05);
+
+      // Circular Pump Body
+      const mBody = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.32, 28), mats.steel);
+      mBody.rotation.x = Math.PI / 2;
+      manualGroup.add(mBody);
+
+      // Flexing Black Rubber Diaphragm visible on front face
+      diaphragmMesh = new THREE.Mesh(new THREE.SphereGeometry(0.56, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.rubberBlack);
+      diaphragmMesh.rotation.x = Math.PI / 2;
+      diaphragmMesh.position.z = 0.14;
+      diaphragmMesh.scale.set(1, 0.35, 1);
+      manualGroup.add(diaphragmMesh);
+
+      // Oscillating Manual Pump Handle
+      manualHandlePivot = new THREE.Group();
+      manualHandlePivot.position.set(0, 0, 0.24);
+      const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.55, 12), mats.steel);
+      handleBar.position.y = 0.72;
+      manualHandlePivot.add(handleBar);
+      const handleGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.42, 12), mats.redHandle);
+      handleGrip.position.y = 1.48;
+      manualHandlePivot.add(handleGrip);
+      manualGroup.add(manualHandlePivot);
+
+      // Suction hose from Bilge floor up to Manual Pump
+      const manSuctionCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.65, -0.45, -1.65),
+        new THREE.Vector3(-1.65, 0.75, -1.95),
+        new THREE.Vector3(-1.65, 1.55, -2.05)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(manSuctionCurve, 16, 0.09, 10, false), mats.hoseGlass));
+      scene.add(manualGroup);
+
+      // -----------------------------------------------------------------------
+      // E. DISCHARGE HOSE, NON-RETURN VALVE, ANTI-SIPHON HIGH LOOP & THRU-HULL
+      // -----------------------------------------------------------------------
+      dischargeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.22, -0.04, 0.35),    // Centrifugal pump outlet
+        new THREE.Vector3(1.55, 0.25, 0.35),
+        new THREE.Vector3(2.35, 1.35, 0.35),     // Passes through Non-Return Valve
+        new THREE.Vector3(2.85, 3.35, 0.35),     // High Anti-Siphon Loop crest!
+        new THREE.Vector3(3.65, 3.25, 0.35),
+        new THREE.Vector3(4.35, 2.35, 0.35)      // Thru-hull outlet above waterline (y=1.65)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(dischargeCurve, 44, 0.12, 12, false), mats.hoseGlass));
+
+      // Transparent Non-Return Valve (שסתום אל-חזור) at (2.35, 1.35, 0.35)
+      const nrvGroup = new THREE.Group();
+      nrvGroup.position.set(2.35, 1.35, 0.35);
+      nrvGroup.rotation.z = -0.32;
+
+      const nrvBody = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.72, 20), mats.valveGlass);
+      nrvGroup.add(nrvBody);
+
+      // Hinged Moving Flap inside Non-Return Valve
+      nonReturnFlapPivot = new THREE.Group();
+      nonReturnFlapPivot.position.set(-0.18, -0.10, 0);
+      const flapDisc = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.32), mats.brass);
+      flapDisc.position.x = 0.18;
+      nonReturnFlapPivot.add(flapDisc);
+      nrvGroup.add(nonReturnFlapPivot);
+      scene.add(nrvGroup);
+
+      // Through-Hull Discharge Fitting above Waterline (x = 4.35, y = 2.35)
+      const thruHull = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.38, 18), mats.steel);
+      thruHull.rotation.z = Math.PI / 2;
+      thruHull.position.set(4.32, 2.35, 0.35);
+      scene.add(thruHull);
+
+      // -----------------------------------------------------------------------
+      // F. HULL BREACH HOLE (BELOW WATERLINE) & TAPERED WOODEN PLUG (פקק עץ)
+      // -----------------------------------------------------------------------
+      breachHoleGroup = new THREE.Group();
+      breachHoleGroup.position.set(-3.98, 0.65, 0.25);
+
+      // Jagged dark hole ring on port hull wall below waterline (y = 0.65 < 1.65)
+      const holeRing = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.07, 10, 20), mats.redHandle);
+      holeRing.rotation.y = Math.PI / 2;
+      breachHoleGroup.add(holeRing);
+
+      const holeVoid = new THREE.Mesh(new THREE.CircleGeometry(0.28, 18), mats.rubberBlack);
+      holeVoid.rotation.y = Math.PI / 2;
+      holeVoid.position.x = 0.04;
+      breachHoleGroup.add(holeVoid);
+      breachHoleGroup.visible = false;
+      scene.add(breachHoleGroup);
+
+      // 3D Tapered Conical Wooden Damage-Control Plug (פקק עץ חרוטי)
+      woodenPlugGroup = new THREE.Group();
+      woodenPlugGroup.position.set(-2.55, 0.65, 0.25); // Starts poised inside bilge ready to drive in
+      const plugCone = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.14, 0.95, 22), mats.woodPlug);
+      plugCone.rotation.z = Math.PI / 2;
+      woodenPlugGroup.add(plugCone);
+      woodenPlugGroup.visible = false;
+      scene.add(woodenPlugGroup);
+
+      // -----------------------------------------------------------------------
+      // G. PARTICLE SYSTEMS (Hose Flow, Breach Gush, Outlet Spray)
+      // -----------------------------------------------------------------------
+      const pGeo = new THREE.SphereGeometry(0.085, 8, 8);
+      for (let i = 0; i < 36; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        mesh.visible = false;
+        scene.add(mesh);
+        hoseParticles.push({ mesh, mat, t: i / 36 });
+      }
+
+      // Breach Gushing Water Stream Particles
+      for (let i = 0; i < 45; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.88 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        mesh.visible = false;
+        scene.add(mesh);
+        breachParticles.push({
+          mesh, mat,
+          t: Math.random(),
+          vy: (Math.random() - 0.3) * 0.8,
+          vz: (Math.random() - 0.5) * 0.65
+        });
+      }
+
+      // Outlet Discharge Spray outside Hull
+      for (let i = 0; i < 24; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.85 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        mesh.visible = false;
+        scene.add(mesh);
+        outletSprayParticles.push({
+          mesh, mat,
+          t: Math.random(),
+          vz: (Math.random() - 0.5) * 0.45
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // H. 3D PROJECTED BILINGUAL LABELS (Hebrew + English)
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'משאבה צנטריפוגלית / Centrifugal Pump', cls: '',       pos: new THREE.Vector3(-0.35, 1.05, 0.35) },
+        { text: 'מפסק מצוף / Float Switch',             cls: 'amber',  pos: new THREE.Vector3(1.15, 0.15, 0.85) },
+        { text: 'שסתום אל-חזור / Non-Return Valve',     cls: 'safe',   pos: new THREE.Vector3(2.35, 1.95, 0.55) },
+        { text: 'קשת מניעת סיפון / Anti-Siphon Loop',   cls: 'safe',   pos: new THREE.Vector3(3.15, 3.85, 0.35) },
+        { text: 'משאבת דיאפרגמה ידנית / Manual Pump',   cls: 'amber',  pos: new THREE.Vector3(-1.65, 3.25, -1.85) },
+        { text: 'פקק עץ / Wooden Plug',                 cls: 'danger', pos: new THREE.Vector3(-3.35, 1.45, 0.25), id: 'lbl-plug' }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        if (def.id) el.id = def.id;
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos, isPlug: def.id === 'lbl-plug' });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE SIMULATION, WATER PHYSICS, PUMPS & TELEMETRY
+    // =========================================================================
+    const colFlowBlue = new THREE.Color(0x38bdf8);
+    const colReverseRed = new THREE.Color(0xef4444);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const now = performance.now() * 0.001;
+
+      // 1. Determine Water Inflow Rate (cm/sec)
+      let inflowRate = 1.6; // Gentle seepage in normal mode so AUTO cycle is clearly visible
+      if (faultMode === 'stuck_float') inflowRate = 2.6;
+      else if (faultMode === 'hull_breach') inflowRate = plugInserted ? 0.3 : 8.5; // Breach floods faster than electric pump!
+
+      // 2. Float Switch Logic (with hysteresis: turns ON at 24cm, OFF at 7cm)
+      const floatCanMove = (faultMode !== 'stuck_float');
+      if (floatCanMove) {
+        if (waterLevelCm >= 24) floatLatchedOn = true;
+        else if (waterLevelCm <= 7) floatLatchedOn = false;
+      } else {
+        floatLatchedOn = false; // Stuck down!
+      }
+
+      // 3. Electric Centrifugal Pump State
+      if (switchMode === 'MANUAL') {
+        electricPumpRunning = (waterLevelCm > 2.5);
+      } else if (switchMode === 'AUTO') {
+        electricPumpRunning = floatLatchedOn;
+      } else {
+        electricPumpRunning = false;
+      }
+
+      // 4. Siphon Reverse Flow (Fault 3: when pump stops, seawater siphons backward into bilge!)
+      const isSiphoning = (faultMode === 'siphon_effect' && !electricPumpRunning);
+      if (isSiphoning) {
+        inflowRate = 4.2;
+      }
+
+      // 5. Pump Outflow Rates (cm/sec)
+      let outflowRate = 0;
+      let totalFlowLpm = 0;
+      if (electricPumpRunning) {
+        outflowRate += 5.2;
+        totalFlowLpm += 65;
+      }
+      if (manualPumpActive && waterLevelCm > 2.5) {
+        outflowRate += 3.8;
+        totalFlowLpm += 45;
+      }
+
+      // Update Bilge Water Level (0 cm to 50 cm)
+      waterLevelCm = THREE.MathUtils.clamp(waterLevelCm + (inflowRate - outflowRate) * dt, 2.0, 50.0);
+
+      // Map 0–50 cm to 3D water mesh height (0.05 to 2.25 units)
+      const waterHeight3D = (waterLevelCm / 50.0) * 2.25;
+      bilgeWaterMesh.scale.y = Math.max(0.05, waterHeight3D);
+
+      // 6. Animate Float Switch Tilt
+      const targetFloatAngle = floatCanMove
+        ? THREE.MathUtils.clamp((waterLevelCm - 8) / 26, 0, 1) * 0.72
+        : 0.0; // Stuck flat!
+      floatArmPivot.rotation.z = THREE.MathUtils.lerp(floatArmPivot.rotation.z, targetFloatAngle, 0.12);
+
+      // 7. Animate Centrifugal Impeller & Non-Return Valve Flap
+      if (electricPumpRunning) {
+        impellerGroup.rotation.y += dt * 22;
+      }
+
+      // Non-Return Valve Flap: Opens up when pumping forward; stays open/jammed in siphon_effect; closes when idle
+      let targetFlapAngle = 0.0;
+      if (electricPumpRunning) targetFlapAngle = 1.05;
+      else if (isSiphoning) targetFlapAngle = 0.65; // Failed/missing non-return flap allows reverse flow!
+      nonReturnFlapPivot.rotation.z = THREE.MathUtils.lerp(nonReturnFlapPivot.rotation.z, targetFlapAngle, 0.15);
+
+      // 8. Animate Manual Diaphragm Pump Handle & Flexing Diaphragm
+      if (manualPumpActive && isPlaying) {
+        const osc = Math.sin(now * 9.5);
+        manualHandlePivot.rotation.z = osc * 0.45;
+        diaphragmMesh.scale.y = 0.35 + osc * 0.18;
+      } else {
+        manualHandlePivot.rotation.z = THREE.MathUtils.lerp(manualHandlePivot.rotation.z, 0, 0.12);
+        diaphragmMesh.scale.y = THREE.MathUtils.lerp(diaphragmMesh.scale.y, 0.35, 0.12);
+      }
+
+      // 9. Animate Tapered Wooden Plug driving into Hull Breach
+      const targetPlugT = plugInserted ? 1.0 : 0.0;
+      plugAnimT = THREE.MathUtils.lerp(plugAnimT, targetPlugT, 0.12);
+      woodenPlugGroup.position.x = THREE.MathUtils.lerp(-2.55, -3.82, plugAnimT);
+
+      // 10. Update Hose Water Flow Particles (Blue Forward vs Red Reverse Siphon)
+      for (let i = 0; i < hoseParticles.length; i++) {
+        const p = hoseParticles[i];
+        if (electricPumpRunning) {
+          p.mesh.visible = true;
+          p.t = (p.t + dt * 0.75) % 1;
+          p.mesh.position.copy(dischargeCurve.getPointAt(p.t));
+          p.mat.color.copy(colFlowBlue);
+        } else if (isSiphoning) {
+          p.mesh.visible = true;
+          p.t = (p.t - dt * 0.65 + 1) % 1; // REVERSE FLOW!
+          p.mesh.position.copy(dischargeCurve.getPointAt(p.t));
+          p.mat.color.copy(colReverseRed);
+        } else {
+          p.mesh.visible = false;
+        }
+      }
+
+      // 11. Update Outlet Spray outside Hull
+      for (let i = 0; i < outletSprayParticles.length; i++) {
+        const sp = outletSprayParticles[i];
+        if (electricPumpRunning) {
+          sp.mesh.visible = true;
+          sp.t = (sp.t + dt * 1.4) % 1;
+          sp.mesh.position.set(
+            4.45 + sp.t * 2.4,
+            2.35 - sp.t * sp.t * 1.45,
+            0.35 + sp.vz * sp.t
+          );
+          sp.mat.opacity = (1 - sp.t) * 0.85;
+        } else {
+          sp.mesh.visible = false;
+        }
+      }
+
+      // 12. Update Hull Breach Gushing Water Stream
+      const isGushing = (faultMode === 'hull_breach' && !plugInserted);
+      for (let i = 0; i < breachParticles.length; i++) {
+        const bp = breachParticles[i];
+        if (isGushing) {
+          bp.mesh.visible = true;
+          bp.t = (bp.t + dt * 1.6) % 1;
+          bp.mesh.position.set(
+            -3.92 + bp.t * 2.6,
+            0.65 + bp.vy * bp.t * 0.45 - bp.t * bp.t * 1.15,
+            0.25 + bp.vz * bp.t
+          );
+          bp.mat.opacity = (1 - bp.t) * 0.9;
+        } else {
+          bp.mesh.visible = false;
+        }
+      }
+
+      // 13. Update Telemetry HUD
+      updateTelemetryHUD(totalFlowLpm, isSiphoning);
+
+      // 14. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          if (item.isPlug && faultMode !== 'hull_breach') {
+            item.el.style.opacity = '0';
+            continue;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+
+      // 15. Smooth Camera Preset Lerp
+      if (camLerpActive) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLook, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.06) camLerpActive = false;
+      }
+    }
+
+    function updateTelemetryHUD(totalFlowLpm, isSiphoning) {
+      const cm = Math.round(waterLevelCm);
+      document.getElementById('hud-water-cm').textContent = `${cm} cm`;
+      document.getElementById('hud-flow-lpm').textContent = `${totalFlowLpm} L/min`;
+
+      const pct = Math.min(100, (waterLevelCm / 50) * 100);
+      const bar = document.getElementById('water-bar');
+      const cardW = document.getElementById('card-water');
+      const led = document.getElementById('bilge-led');
+
+      bar.style.width = `${pct}%`;
+
+      const isHighWaterAlarm = waterLevelCm >= 28;
+      if (isHighWaterAlarm || isSiphoning) {
+        bar.className = 'h-full bg-red-500 transition-all duration-150';
+        cardW.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+        led.className = 'w-4 h-4 rounded-full bg-red-500 border border-red-200 led-blink';
+      } else if (electricPumpRunning || manualPumpActive) {
+        bar.className = 'h-full bg-sky-400 transition-all duration-150';
+        cardW.style.borderColor = 'rgba(56, 189, 248, 0.7)';
+        led.className = 'w-4 h-4 rounded-full bg-amber-400 border border-amber-200 shadow-[0_0_10px_#f59e0b]';
+      } else {
+        bar.className = 'h-full bg-emerald-400 transition-all duration-150';
+        cardW.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+        led.className = 'w-4 h-4 rounded-full bg-slate-800 border border-slate-600';
+      }
+    }
+
+    // =========================================================================
+    // 6. SWITCHES, FAULT MODES & INTERACTIVE CONTROLS
+    // =========================================================================
+    function setSwitchMode(mode) {
+      switchMode = mode;
+      const idleCls = 'sw-btn py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white';
+      document.getElementById('sw-auto').className = mode === 'AUTO'
+        ? 'sw-btn py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-sky-500 text-slate-950 shadow' : idleCls;
+      document.getElementById('sw-off').className = mode === 'OFF'
+        ? 'sw-btn py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-slate-600 text-white shadow' : idleCls;
+      document.getElementById('sw-manual').className = mode === 'MANUAL'
+        ? 'sw-btn py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-amber-400 text-slate-950 shadow' : idleCls;
+    }
+
+    function setFaultMode(mode) {
+      faultMode = mode;
+      plugInserted = false;
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      const banner = document.getElementById('fault-banner');
+      const bIcon = document.getElementById('banner-icon');
+      const bTitle = document.getElementById('banner-title');
+      const bDesc = document.getElementById('banner-desc');
+      const plugBox = document.getElementById('plug-action-box');
+      const tip = document.getElementById('bottom-tip-text');
+
+      breachHoleGroup.visible = (mode === 'hull_breach');
+      woodenPlugGroup.visible = (mode === 'hull_breach');
+      plugBox.classList.toggle('hidden', mode !== 'hull_breach');
+
+      if (mode === 'normal') {
+        banner.classList.add('hidden');
+        setSwitchMode('AUTO');
+        waterLevelCm = 14;
+        tip.textContent = 'במצב AUTO, מפסק המצוף עולה עם מפלס המים ומפעיל את המשאבה הצנטריפוגלית אוטומטית. קשת מניעת הסיפון ושסתום האל-חזור מונעים ממי הים לחזור לשיפולים.';
+      } else if (mode === 'stuck_float') {
+        setSwitchMode('AUTO');
+        waterLevelCm = 26;
+        bIcon.textContent = '⚠️';
+        bTitle.textContent = 'תקלה: מפסק מצוף תקוע — המשאבה לא מופעלת!';
+        bDesc.textContent = 'מפלס המים עולה מעל מפסק המצוף והנורה האדומה מהבהבת. פעולת סקיפר: העבר מיד את מפסק הבילג\' ל-MANUAL או הפעל את משאבת הדיאפרגמה הידנית!';
+        banner.classList.remove('hidden');
+        tip.textContent = 'בגלל שמפסק המצוף עלול להיתקע מלכלוך בבילג\', חובה שיהיה בלוח הפיקוד מפסק תלת-מצבי (AUTO/OFF/MANUAL) המאפשר הפעלה ידנית עוקפת מצוף.';
+      } else if (mode === 'siphon_effect') {
+        setSwitchMode('OFF');
+        waterLevelCm = 15;
+        bIcon.textContent = '🔄';
+        bTitle.textContent = 'אפקט סיפון (Back-Siphoning) — מי ים חוזרים לבילג\'!';
+        bDesc.textContent = 'ללא שסתום אל-חזור תקין או קשת מניעת סיפון מעל קו המים, כשהמשאבה נעצרת המים זורמים לאחור (חלקיקים אדומים) ומציפים את הספינה!';
+        banner.classList.remove('hidden');
+        tip.textContent = 'שאלת מבחן קלאסית: כדי למנוע אפקט סיפון, צינור היציאה חייב לעלות לקשת גבוהה מעל קו המים (Anti-Siphon Loop) ולכלול שסתום אל-חזור.';
+      } else if (mode === 'hull_breach') {
+        setSwitchMode('AUTO');
+        waterLevelCm = 24;
+        bIcon.textContent = '🚨';
+        bTitle.textContent = 'חירום: פריצת מים בגוף הספינה מתחת לקו המים!';
+        bDesc.textContent = 'המים פורצים מהר יותר מספיקת המשאבה החשמלית! לחץ על "החדר פקק עץ חרוטי" כדי לעצור את ההצפה ולאפשר למשאבות לרוקן את הבילג\'.';
+        banner.classList.remove('hidden');
+        document.getElementById('btn-insert-plug').textContent = '🪵 החדר פקק עץ חרוטי (Wooden Plug)';
+        tip.textContent = 'בקרת נזקים: פקקי עץ חרוטיים מעץ רך (המתנפח במגע עם מים ואוטם את החור) הם ציוד חובה ליד כל מעבר גוף (ברז ים) בספינה!';
+      }
+    }
+
+    function setCameraPreset(pos, look) {
+      camTargetPos.set(...pos);
+      camTargetLook.set(...look);
+      camLerpActive = true;
+    }
+
+    function initControlsUI() {
+      document.getElementById('sw-auto').addEventListener('click', () => setSwitchMode('AUTO'));
+      document.getElementById('sw-off').addEventListener('click', () => setSwitchMode('OFF'));
+      document.getElementById('sw-manual').addEventListener('click', () => setSwitchMode('MANUAL'));
+
+      const btnMan = document.getElementById('btn-manual-pump');
+      btnMan.addEventListener('click', () => {
+        manualPumpActive = !manualPumpActive;
+        document.getElementById('manual-pump-text').textContent = manualPumpActive
+          ? 'עצור משאבת דיאפרגמה ידנית (פועלת!)'
+          : 'הפעל משאבת דיאפרגמה ידנית';
+        btnMan.className = manualPumpActive
+          ? 'w-full mb-2.5 py-1.5 px-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-lg'
+          : 'w-full mb-2.5 py-1.5 px-2.5 rounded-xl bg-slate-800/90 hover:bg-amber-500/25 border border-slate-600/70 hover:border-amber-400/70 text-amber-200 text-xs font-bold transition cursor-pointer flex items-center justify-center gap-1.5';
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+
+      document.getElementById('btn-insert-plug').addEventListener('click', () => {
+        plugInserted = !plugInserted;
+        document.getElementById('btn-insert-plug').textContent = plugInserted
+          ? '✅ פקק העץ הוחדר! ההצפה נעצרה (לחץ לשליפה)'
+          : '🪵 החדר פקק עץ חרוטי (Wooden Plug)';
+        if (plugInserted) {
+          document.getElementById('banner-icon').textContent = '✅';
+          document.getElementById('banner-title').textContent = 'פקק העץ הוחדר בהצלחה — חדירת המים נעצרה!';
+          document.getElementById('banner-desc').textContent = 'העץ הרך מתנפח במגע עם מים ואוטם את הפריצה. כעת משאבת השיפולים מרוקנת את הבילג\' בבטחה.';
+        }
+      });
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(1)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        hullFrontCutaway.visible = !showCutaway;
+        pumpHousingMat.opacity = showCutaway ? 0.30 : 0.92;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      // Camera Presets
+      document.getElementById('btn-reset-cam').addEventListener('click', () => setCameraPreset([1.4, 4.6, 12.2], [0.2, 1.35, 0]));
+      document.getElementById('btn-cam-overview').addEventListener('click', () => setCameraPreset([1.4, 4.6, 12.2], [0.2, 1.35, 0]));
+      document.getElementById('btn-cam-pump').addEventListener('click', () => setCameraPreset([0.5, 1.6, 4.8], [0.2, 0.1, 0.35]));
+      document.getElementById('btn-cam-breach').addEventListener('click', () => setCameraPreset([-1.6, 1.6, 5.2], [-3.4, 0.65, 0.25]));
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildBilgeScene();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

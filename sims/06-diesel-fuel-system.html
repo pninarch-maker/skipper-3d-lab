@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #6: מערכת הדלק במנוע דיזל ימי וניקוז אוויר</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #15263d 0%, #0b1320 65%, #050911 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Glassmorphism */
+    .glass-panel {
+      background: rgba(13, 23, 38, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #00d2ff;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 210, 255, 0.65);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 19, 32, 0.90);
+      border: 1px solid rgba(0, 210, 255, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #00d2ff;
+      flex-shrink: 0;
+    }
+
+    .part-label.fuel::before   { background: #f59e0b; }
+    .part-label.valve::before  { background: #ef4444; }
+    .part-label.bleed::before  { background: #fde047; }
+    .part-label.return::before { background: #38bdf8; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 20px 5px rgba(239, 68, 68, 0.7); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.3s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Live Telemetry HUD -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center justify-between border-b border-slate-700/50 pb-2 mb-2">
+      <div class="flex items-center gap-2">
+        <span class="text-amber-400 text-base">⛽</span>
+        <div>
+          <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">מערכת הדלק בדיזל ימי</h1>
+          <p class="text-[10px] text-sky-300/90">מודול #6 • ניקוז אוויר ומסננים</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-center">
+      <div class="bg-slate-900/75 rounded-xl p-2 border border-slate-700/60">
+        <div class="text-[10px] text-slate-400">סל"ד מנוע (RPM)</div>
+        <div id="hud-rpm" class="text-base sm:text-lg font-extrabold text-white tabular-nums" dir="ltr">1,800</div>
+      </div>
+      <div class="bg-slate-900/75 rounded-xl p-2 border border-slate-700/60">
+        <div class="text-[10px] text-slate-400">לחץ דלק (Bar)</div>
+        <div id="hud-pressure" class="text-base sm:text-lg font-extrabold text-amber-400 tabular-nums" dir="ltr">1.8</div>
+      </div>
+    </div>
+
+    <div id="hud-status-box" class="mt-2 rounded-xl px-2.5 py-1.5 border bg-emerald-500/20 border-emerald-400/60 text-emerald-200 text-xs font-bold text-center transition-colors">
+      מצב מנוע: תקין
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner (shown only on active faults) -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[90vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/92 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-center gap-2.5">
+      <span id="banner-icon" class="text-lg">⚠️</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-bold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/90 mt-0.5 leading-snug"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-Right Control & Troubleshooting Panel (RTL) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[86vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400 text-base">🔧</span>
+        <span class="text-sm font-bold text-white">לוח בקרה ותקלות למבחן</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Mode Selector Buttons -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-2">בחר מצב / תקלה:</div>
+        <div class="space-y-1.5" id="mode-buttons">
+          <button data-mode="normal" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            ✅ עבודה תקינה (Normal)
+          </button>
+          <button data-mode="water" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-blue-400/60">
+            💧 מים במפריד (Water in Fuel)
+          </button>
+          <button data-mode="air_lock" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-sky-400/60">
+            🫧 אוויר במערכת (Air Lock) — תרגול ניקוז!
+          </button>
+          <button data-mode="clogged" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            🛑 מסנן גס סתום (Clogged Filter)
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Water Drain Action (Visible only in Water Mode) -->
+      <div id="water-action-box" class="hidden bg-blue-950/60 rounded-xl p-2.5 border border-blue-400/50">
+        <p class="text-[11px] text-blue-200 mb-2 leading-snug">
+          שכבת מים כחולה הצטברה בתחתית כוסית מפריד המים! נקז אותה לפני שתגיע למשאבת ההזרקה.
+        </p>
+        <button id="btn-drain-water" class="w-full py-2 px-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-blue-500/20 transition cursor-pointer">
+          💧 נקז מים מתחתית הכוסית
+        </button>
+      </div>
+
+      <!-- Interactive 3-Step Air Bleeding Checklist (Visible only in Air Lock Mode) -->
+      <div id="bleed-checklist-box" class="hidden bg-sky-950/55 rounded-xl p-2.5 border border-sky-400/50 space-y-2">
+        <div class="text-xs font-extrabold text-sky-300 flex items-center justify-between">
+          <span>🫧 נוהל ניקוז אוויר (3 שלבים)</span>
+          <span id="bleed-progress-badge" class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200">0/3</span>
+        </div>
+
+        <button id="btn-bleed-1" class="w-full text-right p-2 rounded-xl border text-[11.5px] font-bold transition cursor-pointer bg-sky-500/25 border-sky-400 text-white hover:bg-sky-500/35">
+          שלב 1: פתח בורג ניקוז #1 (מסנן עדין) ופמפם במשאבת העזר
+        </button>
+
+        <button id="btn-bleed-2" disabled class="w-full text-right p-2 rounded-xl border text-[11.5px] font-semibold transition bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed">
+          שלב 2: פתח בורג ניקוז #2 (משאבת הזרקה) ופמפם
+        </button>
+
+        <button id="btn-bleed-3" disabled class="w-full text-right p-2 rounded-xl border text-[11.5px] font-semibold transition bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed">
+          שלב 3: שחרר אום מרסס, תן סטרטר וסגור
+        </button>
+      </div>
+
+      <!-- Playback & View Controls -->
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+            ⏸ השהה
+          </button>
+          <button id="btn-reset-cam" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+            🎥 איפוס מצלמה
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[11px] text-slate-300 mb-1">
+            <span>מהירות סימולציה</span>
+            <span id="speed-display" class="text-sky-300 font-bold tabular-nums" dir="ltr">1.0x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.1" max="2.0" step="0.1" value="1.0" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">חתך שקוף</span>
+            <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">תוויות חלקים</span>
+            <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Contextual Skipper Tip Box -->
+      <div class="bg-amber-950/40 rounded-xl p-2.5 border border-amber-500/40">
+        <div class="text-[11px] font-extrabold text-amber-300 mb-1">💡 טיפ לסקיפר (למבחן):</div>
+        <p id="skipper-tip" class="text-[11px] text-slate-200 leading-snug">
+          במערכת תקינה, הסולר זורם מהמיכל דרך ברז החירום, מפריד המים, משאבת העזר, המסנן העדין ומשאבת ההזרקה אל המרססים. עודפי הסולר חוזרים למיכל ומקררים את המרססים.
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let currentMode = 'normal';       // 'normal' | 'water' | 'air_lock' | 'clogged'
+    let waterLevel = 0.0;             // 0.0 to 1.0 in Racor glass bowl
+    let drainingWater = false;
+
+    // Air Bleeding 3-Step State
+    let bleedStage = 0;               // 0: locked, 1: step1 done, 2: step2 done, 3: all clear
+    let activeBleedAnim = 0;          // 0: none, 1: bleeding screw1, 2: bleeding screw2, 3: cranking injector
+    let activeBleedTimer = 0;
+
+    // Three.js core objects
+    let scene, camera, renderer, controls;
+    let tankGlassMat, primaryBowlMat, secondaryShellMat;
+    let waterLayerMesh, sludgeOverlayMesh;
+    let primingLeverGroup, camDriveMesh;
+    let bleedScrew1, bleedScrew2, injNut1;
+    let sprayCones = [];
+    let headBlockMesh;
+
+    // Pipe curves
+    let lpCurve1, lpCurve2, lpCurve3, lpCurve4, hpCurves = [], returnCurve;
+
+    // Particle pools
+    const lpParticles = [];
+    const hpParticles = [];
+    const retParticles = [];
+    const bleedSprayParticles = [];
+
+    // 3D Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1320, 0.012);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(0.2, 6.2, 16.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.22;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.5, 1.8, 0);
+      controls.minDistance = 5.5;
+      controls.maxDistance = 30;
+      controls.maxPolarAngle = Math.PI * 0.85;
+
+      // Bright Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.9));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 16, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 0.45);
+      rimLight.position.set(0, 6, -12);
+      scene.add(rimLight);
+
+      // Subtle Engineering Floor Grid
+      const grid = new THREE.GridHelper(34, 34, 0x1e3a5f, 0x0f1c2e);
+      grid.position.y = -0.35;
+      scene.add(grid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS
+    // =========================================================================
+    const mats = {
+      baseplate: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.65, roughness: 0.42 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 }),
+      polishedSteel: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.22 }),
+      redValve: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.4 }),
+      dieselAmber: new THREE.MeshPhysicalMaterial({
+        color: 0xf59e0b, transparent: true, opacity: 0.72, roughness: 0.15, metalness: 0.05
+      }),
+      waterBlue: new THREE.MeshPhysicalMaterial({
+        color: 0x3b82f6, transparent: true, opacity: 0.85, roughness: 0.12, metalness: 0.05
+      }),
+      sludgeDark: new THREE.MeshStandardMaterial({
+        color: 0x1c1917, roughness: 0.95, transparent: true, opacity: 0
+      }),
+      filterPaper: new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.8 }),
+      pipeGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8, transparent: true, opacity: 0.28, roughness: 0.15, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      hpPipeMetal: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2 }),
+      returnPipe: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.35, roughness: 0.2, depthWrite: false
+      }),
+      marineBlue: new THREE.MeshStandardMaterial({ color: 0x0f4c75, metalness: 0.55, roughness: 0.42 })
+    };
+
+    tankGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x93c5fd, transparent: true, opacity: 0.22, roughness: 0.15, metalness: 0.1,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    primaryBowlMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, transparent: true, opacity: 0.28, roughness: 0.1, metalness: 0.1,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    secondaryShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7, transparent: true, opacity: 0.32, roughness: 0.25, metalness: 0.35,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    // =========================================================================
+    // 4. BUILD 3D MARINE DIESEL FUEL SYSTEM
+    // =========================================================================
+    function buildFuelSystem() {
+      // Sleek Baseplate
+      const base = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.32, 5.2), mats.baseplate);
+      base.position.set(-0.5, -0.16, 0);
+      scene.add(base);
+
+      // -----------------------------------------------------------------------
+      // 1. FUEL TANK (מיכל סולר) at x = -7.5
+      // -----------------------------------------------------------------------
+      const tankGroup = new THREE.Group();
+      tankGroup.position.set(-7.5, 1.5, 0);
+
+      // Outer semi-transparent tank walls
+      const tankShell = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.8, 2.4), tankGlassMat);
+      tankGroup.add(tankShell);
+
+      // Tank wireframe edge frame for crispness
+      const tankEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.8, 2.8, 2.4)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5 })
+      );
+      tankGroup.add(tankEdges);
+
+      // Amber Diesel Fuel Level inside tank
+      const fuelVol = new THREE.Mesh(new THREE.BoxGeometry(2.68, 1.85, 2.28), mats.dieselAmber);
+      fuelVol.position.y = -0.42;
+      tankGroup.add(fuelVol);
+
+      // Filler Cap (פתח תדלוק) & Breather Vent (נשם) on top
+      const fillerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.24, 18), mats.brass);
+      fillerCap.position.set(-0.65, 1.52, 0);
+      tankGroup.add(fillerCap);
+
+      const breather = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.45, 12), mats.polishedSteel);
+      breather.position.set(-1.1, 1.62, 0.5);
+      tankGroup.add(breather);
+
+      // Bottom Drain Plug
+      const drainPlug = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 6), mats.brass);
+      drainPlug.position.set(0, -1.48, 0);
+      tankGroup.add(drainPlug);
+
+      // Suction Pickup Tube (stops slightly above bottom to avoid sucking sediment/water!)
+      const pickupTube = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.35, 14), mats.polishedSteel);
+      pickupTube.position.set(0.85, 0.28, 0);
+      tankGroup.add(pickupTube);
+
+      scene.add(tankGroup);
+
+      // -----------------------------------------------------------------------
+      // 2. EMERGENCY SHUT-OFF VALVE (ברז דלק / חירום) at x = -5.4
+      // -----------------------------------------------------------------------
+      const valveGroup = new THREE.Group();
+      valveGroup.position.set(-5.4, 2.85, 0);
+      const vBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.62, 16), mats.brass);
+      vBody.rotation.z = Math.PI / 2;
+      valveGroup.add(vBody);
+      const vStem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.32, 12), mats.polishedSteel);
+      vStem.position.y = 0.24;
+      valveGroup.add(vStem);
+      const vHandle = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.10, 0.18), mats.redValve);
+      vHandle.position.set(0.2, 0.42, 0);
+      valveGroup.add(vHandle);
+      scene.add(valveGroup);
+
+      // -----------------------------------------------------------------------
+      // 3. PRIMARY FILTER & WATER SEPARATOR (מסנן גס ומפריד מים - Racor) at x = -3.6
+      // -----------------------------------------------------------------------
+      const primGroup = new THREE.Group();
+      primGroup.position.set(-3.6, 1.9, 0);
+
+      // Metal Head
+      const pHead = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.42, 24), mats.steel);
+      pHead.position.y = 0.95;
+      primGroup.add(pHead);
+
+      // Filter Cartridge Element inside (visible in cutaway)
+      const pCart = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.15, 24), mats.filterPaper);
+      pCart.position.y = 0.18;
+      primGroup.add(pCart);
+
+      // Sludge overlay (visible in Clogged Filter mode)
+      sludgeOverlayMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.50, 1.16, 24), mats.sludgeDark);
+      sludgeOverlayMesh.position.y = 0.18;
+      primGroup.add(sludgeOverlayMesh);
+
+      // Transparent Upper & Clear Glass Sediment Bowl at bottom
+      const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.25, 28, 1, true), primaryBowlMat);
+      pBody.position.y = 0.18;
+      primGroup.add(pBody);
+
+      const pBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.46, 0.92, 28), primaryBowlMat);
+      pBowl.position.y = -0.88;
+      primGroup.add(pBowl);
+
+      // Amber fuel inside glass bowl
+      const bowlFuel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.44, 0.78, 24), mats.dieselAmber);
+      bowlFuel.position.y = -0.86;
+      primGroup.add(bowlFuel);
+
+      // Rising Blue Water Layer at bottom of glass bowl (Water Fault)
+      waterLayerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.43, 0.55, 24), mats.waterBlue);
+      waterLayerMesh.position.y = -1.04;
+      waterLayerMesh.scale.y = 0.001;
+      waterLayerMesh.visible = false;
+      primGroup.add(waterLayerMesh);
+
+      // Brass Water Drain Screw at very bottom of bowl
+      const pDrain = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.28, 6), mats.brass);
+      pDrain.position.y = -1.45;
+      primGroup.add(pDrain);
+
+      scene.add(primGroup);
+
+      // -----------------------------------------------------------------------
+      // 4. FUEL LIFT / FEED PUMP (משאבת עזר / הזנה) at x = -1.6
+      // -----------------------------------------------------------------------
+      const liftGroup = new THREE.Group();
+      liftGroup.position.set(-1.6, 1.75, 0);
+
+      const liftBase = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.48, 24), mats.steel);
+      liftGroup.add(liftBase);
+      const liftDome = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.35, 24), mats.polishedSteel);
+      liftDome.position.y = 0.40;
+      liftGroup.add(liftDome);
+
+      // Animated Manual Priming Lever (ידית פימפום)
+      primingLeverGroup = new THREE.Group();
+      primingLeverGroup.position.set(0, -0.1, 0.55);
+      const leverArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.95), mats.brass);
+      leverArm.position.z = 0.42;
+      primingLeverGroup.add(leverArm);
+      const leverKnob = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 14), mats.redValve);
+      leverKnob.position.z = 0.92;
+      primingLeverGroup.add(leverKnob);
+      liftGroup.add(primingLeverGroup);
+
+      scene.add(liftGroup);
+
+      // -----------------------------------------------------------------------
+      // 5. SECONDARY FINE FILTER (מסנן עדין) + BLEED SCREW #1 at x = 0.4
+      // -----------------------------------------------------------------------
+      const secGroup = new THREE.Group();
+      secGroup.position.set(0.4, 1.85, 0);
+
+      const sHead = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.38, 24), mats.steel);
+      sHead.position.y = 0.85;
+      secGroup.add(sHead);
+
+      const sCart = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 1.25, 22), mats.filterPaper);
+      sCart.position.y = 0.05;
+      secGroup.add(sCart);
+
+      const sShell = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 1.38, 28), secondaryShellMat);
+      sShell.position.y = 0.02;
+      secGroup.add(sShell);
+
+      // Highlighted Brass Bleed Screw #1 on top
+      bleedScrew1 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 6), mats.brass);
+      bleedScrew1.position.set(0, 1.15, 0);
+      secGroup.add(bleedScrew1);
+
+      scene.add(secGroup);
+
+      // -----------------------------------------------------------------------
+      // 6. HIGH-PRESSURE INJECTION PUMP (משאבת הזרקה) + BLEED SCREW #2 at x = 2.6
+      // -----------------------------------------------------------------------
+      const injPumpGroup = new THREE.Group();
+      injPumpGroup.position.set(2.6, 1.55, 0);
+
+      // Inline 3-cylinder pump housing
+      const ipBody = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.55, 2.2), mats.steel);
+      injPumpGroup.add(ipBody);
+
+      // 3 Delivery Valve Outlets on top
+      for (let i = -1; i <= 1; i++) {
+        const dv = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.42, 6), mats.brass);
+        dv.position.set(0, 0.96, i * 0.65);
+        injPumpGroup.add(dv);
+      }
+
+      // Rotating Cam Drive Shaft on front (+Z)
+      camDriveMesh = new THREE.Group();
+      camDriveMesh.position.set(0, -0.35, 1.25);
+      const gear = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.22, 18), mats.polishedSteel);
+      gear.rotation.x = Math.PI / 2;
+      camDriveMesh.add(gear);
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 0.26), mats.marineBlue);
+      camDriveMesh.add(spoke);
+      injPumpGroup.add(camDriveMesh);
+
+      // Highlighted Brass Bleed Screw #2 on top-left
+      bleedScrew2 = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.28, 6), mats.brass);
+      bleedScrew2.position.set(-0.52, 0.92, 0.55);
+      injPumpGroup.add(bleedScrew2);
+
+      scene.add(injPumpGroup);
+
+      // -----------------------------------------------------------------------
+      // 7. 3 DIESEL INJECTORS & CUTAWAY CYLINDER HEAD at x = 5.6
+      // -----------------------------------------------------------------------
+      const engineHeadGroup = new THREE.Group();
+      engineHeadGroup.position.set(5.6, 1.45, 0);
+
+      // Simplified Cutaway Cylinder Head Block
+      headBlockMesh = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.1, 2.6), mats.pipeGlass);
+      engineHeadGroup.add(headBlockMesh);
+
+      const headFrame = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.2, 2.1, 2.6)),
+        new THREE.LineBasicMaterial({ color: 0x64748b })
+      );
+      engineHeadGroup.add(headFrame);
+
+      // 3 Injectors + High-Pressure Steel Lines + Spray Mist Cones
+      for (let i = 0; i < 3; i++) {
+        const zPos = (i - 1) * 0.72;
+
+        // Injector body
+        const injBody = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.12, 1.45, 14), mats.brass);
+        injBody.position.set(0, 1.15, zPos);
+        engineHeadGroup.add(injBody);
+
+        // Union Nut on Injector #1 (animated during Step 3 bleeding)
+        const uNut = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.20, 6), mats.polishedSteel);
+        uNut.position.set(0, 1.85, zPos);
+        engineHeadGroup.add(uNut);
+        if (i === 1) injNut1 = uNut;
+
+        // Animated Fuel Spray Mist Cone inside combustion chamber
+        const sMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false
+        });
+        const sCone = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.75, 14, 1, true), sMat);
+        sCone.position.set(0, 0.05, zPos);
+        engineHeadGroup.add(sCone);
+        sprayCones.push({ mesh: sCone, mat: sMat, phase: i * (Math.PI * 2 / 3) });
+
+        // Curved Rigid Metallic High-Pressure Line (Injection Pump -> Injector)
+        const hpCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(2.6, 2.65, (i - 1) * 0.65),
+          new THREE.Vector3(3.6, 3.75 + i * 0.14, zPos),
+          new THREE.Vector3(4.8, 3.85 + i * 0.14, zPos),
+          new THREE.Vector3(5.6, 3.35, zPos)
+        ]);
+        hpCurves.push(hpCurve);
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(hpCurve, 28, 0.055, 8, false), mats.hpPipeMetal));
+      }
+      scene.add(engineHeadGroup);
+
+      // -----------------------------------------------------------------------
+      // 8. LOW-PRESSURE FUEL LINES & RETURN / OVERFLOW LINE
+      // -----------------------------------------------------------------------
+      lpCurve1 = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-6.65, 2.85, 0),
+        new THREE.Vector3(-5.4, 2.85, 0),
+        new THREE.Vector3(-3.6, 2.85, 0)
+      ]);
+      lpCurve2 = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-3.0, 2.85, 0),
+        new THREE.Vector3(-2.3, 2.85, 0),
+        new THREE.Vector3(-1.6, 2.25, 0)
+      ]);
+      lpCurve3 = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.05, 1.95, 0),
+        new THREE.Vector3(-0.3, 2.75, 0),
+        new THREE.Vector3(0.4, 2.75, 0)
+      ]);
+      lpCurve4 = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.95, 2.75, 0),
+        new THREE.Vector3(1.75, 2.75, 0),
+        new THREE.Vector3(2.0, 1.95, 0)
+      ]);
+
+      [lpCurve1, lpCurve2, lpCurve3, lpCurve4].forEach((c) => {
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(c, 22, 0.095, 10, false), mats.pipeGlass));
+      });
+
+      // Return / Overflow Line (צינור עודפים) routing back to top of Tank
+      returnCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(5.6, 3.45, -0.85),
+        new THREE.Vector3(2.6, 4.45, -0.95),
+        new THREE.Vector3(-1.5, 4.65, -0.95),
+        new THREE.Vector3(-6.8, 4.45, -0.65),
+        new THREE.Vector3(-7.1, 2.95, -0.55)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(returnCurve, 48, 0.065, 8, false), mats.returnPipe));
+
+      // -----------------------------------------------------------------------
+      // 9. ANIMATED FLOW PARTICLES
+      // -----------------------------------------------------------------------
+      const pGeo = new THREE.SphereGeometry(0.085, 8, 8);
+
+      // Low-Pressure Circuit Particles (distributed across the 4 LP segments)
+      const lpCurves = [lpCurve1, lpCurve2, lpCurve3, lpCurve4];
+      for (let seg = 0; seg < 4; seg++) {
+        for (let i = 0; i < 16; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.92 });
+          const mesh = new THREE.Mesh(pGeo, mat);
+          scene.add(mesh);
+          lpParticles.push({ mesh, mat, seg, curve: lpCurves[seg], t: i / 16 });
+        }
+      }
+
+      // High-Pressure Line Particles
+      for (let c = 0; c < 3; c++) {
+        for (let i = 0; i < 10; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.92 });
+          const mesh = new THREE.Mesh(pGeo, mat);
+          mesh.scale.setScalar(0.8);
+          scene.add(mesh);
+          hpParticles.push({ mesh, mat, curve: hpCurves[c], t: i / 10 });
+        }
+      }
+
+      // Return Line Particles
+      for (let i = 0; i < 24; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.78 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        mesh.scale.setScalar(0.75);
+        scene.add(mesh);
+        retParticles.push({ mesh, mat, t: i / 24 });
+      }
+
+      // Bleed Screw Spray / Bubble Particles
+      for (let i = 0; i < 22; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        scene.add(mesh);
+        bleedSprayParticles.push({
+          mesh, mat,
+          t: Math.random(),
+          vx: (Math.random() - 0.5) * 0.9,
+          vy: 0.9 + Math.random() * 1.1,
+          vz: (Math.random() - 0.5) * 0.9
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. 3D PROJECTED BILINGUAL LABELS (Hebrew + English)
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'מיכל סולר / Fuel Tank',             cls: 'fuel',   pos: new THREE.Vector3(-7.5, 3.35, 0) },
+        { text: 'ברז חירום / Shut-Off Valve',        cls: 'valve',  pos: new THREE.Vector3(-5.4, 3.65, 0) },
+        { text: 'מפריד מים / Water Separator',       cls: 'fuel',   pos: new THREE.Vector3(-3.6, 3.45, 0) },
+        { text: 'משאבת עזר / Lift Pump',             cls: '',       pos: new THREE.Vector3(-1.6, 0.75, 0.95) },
+        { text: 'מסנן עדין + בורג ניקוז #1',         cls: 'bleed',  pos: new THREE.Vector3(0.4, 3.45, 0) },
+        { text: 'משאבת הזרקה + בורג ניקוז #2',       cls: 'bleed',  pos: new THREE.Vector3(2.6, 3.15, 0.55) },
+        { text: 'מרססים / Injectors',                cls: 'fuel',   pos: new THREE.Vector3(5.6, 3.85, 0) },
+        { text: 'צינור עודפים / Return Line',        cls: 'return', pos: new THREE.Vector3(-1.5, 4.95, -0.95) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE SIMULATION, FLOW PARTICLES & BLEEDING ANIMATIONS
+    // =========================================================================
+    const colAmber = new THREE.Color(0xf59e0b);
+    const colAir = new THREE.Color(0xe0f2fe);
+    const colWater = new THREE.Color(0x3b82f6);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const now = performance.now() * 0.001;
+
+      // 1. Water Fault Layer Animation
+      if (currentMode === 'water') {
+        if (drainingWater) {
+          waterLevel = Math.max(0, waterLevel - dt * 0.55);
+          if (waterLevel <= 0.01) {
+            drainingWater = false;
+            setMode('normal');
+          }
+        } else {
+          waterLevel = Math.min(1.0, waterLevel + dt * 0.35);
+        }
+        waterLayerMesh.visible = waterLevel > 0.01;
+        waterLayerMesh.scale.y = Math.max(0.01, waterLevel);
+      } else {
+        waterLayerMesh.visible = false;
+        waterLevel = 0;
+      }
+
+      // 2. Clogged Filter Sludge Visual
+      sludgeOverlayMesh.material.opacity = currentMode === 'clogged' ? 0.88 : 0;
+
+      // 3. Active Air Bleeding Animation Timers
+      if (activeBleedAnim > 0 && isPlaying) {
+        activeBleedTimer -= deltaSec;
+        if (activeBleedTimer <= 0) {
+          const finishedStep = activeBleedAnim;
+          activeBleedAnim = 0;
+          completeBleedStep(finishedStep);
+        }
+      }
+
+      // Animate Manual Priming Lever during Step 1 & Step 2
+      if (activeBleedAnim === 1 || activeBleedAnim === 2) {
+        primingLeverGroup.rotation.x = Math.sin(now * 16) * 0.48;
+      } else {
+        primingLeverGroup.rotation.x = THREE.MathUtils.lerp(primingLeverGroup.rotation.x, 0, 0.15);
+      }
+
+      // Visually lift/rotate Bleed Screws & Injector Nut when open
+      bleedScrew1.position.y = activeBleedAnim === 1 ? 1.32 : 1.15;
+      bleedScrew2.position.y = activeBleedAnim === 2 ? 1.08 : 0.92;
+      if (injNut1) injNut1.position.y = activeBleedAnim === 3 ? 2.02 : 1.85;
+
+      // 4. Determine Flow Speed & Engine RPM
+      let flowSpeed = 0.45;
+      let rpm = 1800;
+      let pressure = 1.8;
+
+      if (currentMode === 'air_lock') {
+        if (activeBleedAnim === 1 || activeBleedAnim === 2) {
+          flowSpeed = 0.28;
+          rpm = 0;
+          pressure = 0.6;
+        } else if (activeBleedAnim === 3) {
+          flowSpeed = 0.25;
+          rpm = 240; // Cranking on starter!
+          pressure = 1.1;
+        } else {
+          flowSpeed = 0.0;
+          rpm = 0;
+          pressure = 0.0;
+        }
+      } else if (currentMode === 'clogged') {
+        const surge = Math.sin(now * 4.5) * 140;
+        flowSpeed = 0.12;
+        rpm = Math.round(720 + surge);
+        pressure = 0.4;
+      } else if (currentMode === 'water') {
+        flowSpeed = 0.35;
+        rpm = Math.round(1450 + Math.sin(now * 6) * 80);
+        pressure = 1.4;
+      }
+
+      // Rotate Injection Pump Cam Drive
+      if (rpm > 0) {
+        camDriveMesh.rotation.z -= dt * (rpm / 220);
+      }
+
+      // Animate Injector Fuel Spray Cones
+      for (let i = 0; i < sprayCones.length; i++) {
+        const sc = sprayCones[i];
+        if (rpm > 300) {
+          const pulse = Math.max(0, Math.sin(now * (rpm / 120) + sc.phase));
+          sc.mat.opacity = pulse > 0.7 ? (pulse - 0.7) * 3.0 : 0;
+        } else {
+          sc.mat.opacity = 0;
+        }
+      }
+
+      // 5. Update Low-Pressure Particles
+      for (let i = 0; i < lpParticles.length; i++) {
+        const p = lpParticles[i];
+        p.t = (p.t + dt * flowSpeed) % 1;
+        p.mesh.position.copy(p.curve.getPointAt(p.t));
+
+        if (currentMode === 'air_lock' && p.seg >= 2 && bleedStage < 2) {
+          // Bright white/cyan larger air bubbles trapped in Secondary Filter & Pump
+          p.mat.color.copy(colAir);
+          p.mesh.scale.setScalar(1.35);
+        } else if (currentMode === 'water' && p.seg === 0 && i % 3 === 0) {
+          // Blue water droplets entering Primary Separator
+          p.mat.color.copy(colWater);
+          p.mesh.scale.setScalar(1.1);
+        } else {
+          p.mat.color.copy(colAmber);
+          p.mesh.scale.setScalar(currentMode === 'clogged' ? 0.7 : 1.0);
+        }
+      }
+
+      // 6. Update High-Pressure Particles
+      for (let i = 0; i < hpParticles.length; i++) {
+        const p = hpParticles[i];
+        p.t = (p.t + dt * flowSpeed * 1.4) % 1;
+        p.mesh.position.copy(p.curve.getPointAt(p.t));
+        if (currentMode === 'air_lock' && bleedStage < 3) {
+          p.mat.color.copy(colAir);
+          p.mesh.scale.setScalar(1.25);
+        } else {
+          p.mat.color.setHex(0xfef08a);
+          p.mesh.scale.setScalar(0.8);
+        }
+      }
+
+      // 7. Update Return Line Particles
+      for (let i = 0; i < retParticles.length; i++) {
+        const p = retParticles[i];
+        p.t = (p.t + dt * flowSpeed * 0.65) % 1;
+        p.mesh.position.copy(returnCurve.getPointAt(p.t));
+        p.mesh.visible = flowSpeed > 0.05;
+      }
+
+      // 8. Update Bleed Screw Spray / Bubble Particles
+      for (let i = 0; i < bleedSprayParticles.length; i++) {
+        const sp = bleedSprayParticles[i];
+        if (activeBleedAnim > 0) {
+          sp.t = (sp.t + dt * 1.8) % 1;
+          let originX = 0.4, originY = 3.18, originZ = 0;
+          if (activeBleedAnim === 2) { originX = 2.08; originY = 2.65; originZ = 0.55; }
+          if (activeBleedAnim === 3) { originX = 5.6;  originY = 3.50; originZ = 0; }
+
+          sp.mesh.position.set(
+            originX + sp.vx * sp.t * 0.8,
+            originY + sp.vy * sp.t * 0.7 - sp.t * sp.t * 0.9,
+            originZ + sp.vz * sp.t * 0.8
+          );
+          // Starts as white air bubbles, transitions to clean amber fuel as timer finishes!
+          const cleanFuel = activeBleedTimer < 1.1;
+          sp.mat.color.copy(cleanFuel ? colAmber : colAir);
+          sp.mat.opacity = (1 - sp.t) * 0.9;
+        } else {
+          sp.mat.opacity = 0;
+        }
+      }
+
+      // 9. Update Live Telemetry HUD
+      document.getElementById('hud-rpm').textContent = rpm.toLocaleString();
+      document.getElementById('hud-pressure').textContent = pressure.toFixed(1);
+
+      // 10. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. MODE SWITCHING & INTERACTIVE 3-STEP AIR BLEEDING LOGIC
+    // =========================================================================
+    function updateBleedChecklistUI() {
+      document.getElementById('bleed-progress-badge').textContent = `${bleedStage}/3`;
+      const b1 = document.getElementById('btn-bleed-1');
+      const b2 = document.getElementById('btn-bleed-2');
+      const b3 = document.getElementById('btn-bleed-3');
+
+      const doneCls = 'w-full text-right p-2 rounded-xl border text-[11.5px] font-bold bg-emerald-500/20 border-emerald-400/70 text-emerald-200 cursor-default';
+      const activeCls = 'w-full text-right p-2 rounded-xl border text-[11.5px] font-bold transition cursor-pointer bg-sky-500/25 border-sky-400 text-white hover:bg-sky-500/35';
+      const lockedCls = 'w-full text-right p-2 rounded-xl border text-[11.5px] font-semibold bg-slate-900/60 border-slate-700 text-slate-500 cursor-not-allowed';
+
+      b1.className = bleedStage >= 1 ? doneCls : activeCls;
+      b1.disabled = bleedStage >= 1 || activeBleedAnim > 0;
+      b1.textContent = bleedStage >= 1 ? '✅ שלב 1 הושלם: אוויר נוקז מהמסנן העדין' : 'שלב 1: פתח בורג ניקוז #1 (מסנן עדין) ופמפם במשאבת העזר';
+
+      b2.className = bleedStage >= 2 ? doneCls : (bleedStage === 1 ? activeCls : lockedCls);
+      b2.disabled = bleedStage !== 1 || activeBleedAnim > 0;
+      b2.textContent = bleedStage >= 2 ? '✅ שלב 2 הושלם: אוויר נוקז ממשאבת ההזרקה' : 'שלב 2: פתח בורג ניקוז #2 (משאבת הזרקה) ופמפם';
+
+      b3.className = bleedStage >= 3 ? doneCls : (bleedStage === 2 ? activeCls : lockedCls);
+      b3.disabled = bleedStage !== 2 || activeBleedAnim > 0;
+      b3.textContent = bleedStage >= 3 ? '✅ שלב 3 הושלם: המנוע הותנע תקין!' : 'שלב 3: שחרר אום מרסס, תן סטרטר וסגור';
+    }
+
+    function completeBleedStep(step) {
+      bleedStage = step;
+      updateBleedChecklistUI();
+      if (step === 3) {
+        setTimeout(() => setMode('normal'), 700);
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      drainingWater = false;
+      activeBleedAnim = 0;
+      bleedStage = 0;
+
+      // Update Mode Buttons
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? 'mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-sky-500/25 border-sky-400 text-white'
+          : 'mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+
+      const statusBox = document.getElementById('hud-status-box');
+      const banner = document.getElementById('fault-banner');
+      const waterBox = document.getElementById('water-action-box');
+      const bleedBox = document.getElementById('bleed-checklist-box');
+      const tip = document.getElementById('skipper-tip');
+
+      waterBox.classList.add('hidden');
+      bleedBox.classList.add('hidden');
+      banner.classList.add('hidden');
+
+      if (mode === 'normal') {
+        statusBox.textContent = 'מצב מנוע: תקין ✅';
+        statusBox.className = 'mt-2 rounded-xl px-2.5 py-1.5 border bg-emerald-500/20 border-emerald-400/60 text-emerald-200 text-xs font-bold text-center';
+        tip.textContent = 'במערכת תקינה, הסולר זורם מהמיכל דרך ברז החירום, מפריד המים, משאבת העזר, המסנן העדין ומשאבת ההזרקה אל המרססים. עודפי הסולר חוזרים למיכל ומקררים את המרססים.';
+      } else if (mode === 'water') {
+        waterBox.classList.remove('hidden');
+        statusBox.textContent = 'התראת מים במפריד! 💧';
+        statusBox.className = 'mt-2 rounded-xl px-2.5 py-1.5 border bg-blue-500/25 border-blue-400 text-blue-200 text-xs font-bold text-center';
+        document.getElementById('banner-icon').textContent = '💧';
+        document.getElementById('banner-title').textContent = 'אזהרה: חדירת מים למפריד המים (Water Separator)';
+        document.getElementById('banner-desc').textContent = 'מים כבדים מהסולר ושוקעים בתחתית הכוסית השקופה. יש לנקז מיד לפני שיגיעו למשאבת ההזרקה ויגרמו לנזק חמור.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'לפני כל הפלגה יש להעיף מבט בכוסית הזכוכית של מפריד המים. מים ומשקעים שוקעים לתחתית וניתנים לניקוז פשוט דרך הבורג התחתון.';
+      } else if (mode === 'air_lock') {
+        bleedBox.classList.remove('hidden');
+        updateBleedChecklistUI();
+        statusBox.textContent = 'כבוי — אוויר במערכת! 🫧';
+        statusBox.className = 'mt-2 rounded-xl px-2.5 py-1.5 border bg-red-500/25 border-red-400 text-red-200 text-xs font-bold text-center';
+        document.getElementById('banner-icon').textContent = '🫧';
+        document.getElementById('banner-title').textContent = 'אוויר במערכת הדלק (Air Lock) — המנוע כבה!';
+        document.getElementById('banner-desc').textContent = 'אוויר דחיס ולכן משאבת ההזרקה אינה מצליחה לבנות לחץ. בצע את 3 שלבי ניקוז האוויר לפי הסדר בלוח משמאל.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'ניקוז אוויר מתבצע תמיד מהמיכל לכיוון המנוע: קודם מסנן עדין (#1), אח"כ משאבת הזרקה (#2), ובסוף שחרור אום מרסס וסטרטר (#3).';
+      } else if (mode === 'clogged') {
+        statusBox.textContent = 'מגמגם — מסנן גס סתום! 🛑';
+        statusBox.className = 'mt-2 rounded-xl px-2.5 py-1.5 border bg-amber-500/25 border-amber-400 text-amber-200 text-xs font-bold text-center';
+        document.getElementById('banner-icon').textContent = '🛑';
+        document.getElementById('banner-title').textContent = 'תקלה: מסנן דלק גס סתום (משקעים / בקטריה)';
+        document.getElementById('banner-desc').textContent = 'זרימת הסולר מוגבלת, הסל"ד צונח והמנוע מגמגם תחת עומס (במיוחד בים גלי שמנער משקעים במיכל). יש לסגור ברז דלק, להחליף מסנן ולנקז אוויר.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'בים סוער משקעים מתחתית מיכל הסולר מתערבבים וסתומים את המסנן הגס. תמיד מחזיקים מסנני דלק רזרביים בספינה!';
+      }
+    }
+
+    function initControlsUI() {
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      document.getElementById('btn-drain-water').addEventListener('click', () => {
+        drainingWater = true;
+      });
+
+      document.getElementById('btn-bleed-1').addEventListener('click', () => {
+        activeBleedAnim = 1;
+        activeBleedTimer = 2.8;
+        updateBleedChecklistUI();
+      });
+
+      document.getElementById('btn-bleed-2').addEventListener('click', () => {
+        activeBleedAnim = 2;
+        activeBleedTimer = 2.8;
+        updateBleedChecklistUI();
+      });
+
+      document.getElementById('btn-bleed-3').addEventListener('click', () => {
+        activeBleedAnim = 3;
+        activeBleedTimer = 2.8;
+        updateBleedChecklistUI();
+      });
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(1)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        tankGlassMat.opacity = showCutaway ? 0.22 : 0.78;
+        secondaryShellMat.opacity = showCutaway ? 0.32 : 0.92;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camera.position.set(0.2, 6.2, 16.5);
+        controls.target.set(-0.5, 1.8, 0);
+        controls.update();
+      });
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildFuelSystem();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

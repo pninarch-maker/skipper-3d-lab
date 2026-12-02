@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #10: ציר מדחף, ברך (Saildrive), קופסת אטימה וקוויטציה</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #152b47 0%, #0a1424 64%, #040912 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Engineering Glassmorphism */
+    .glass-panel {
+      background: rgba(11, 20, 36, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #22d3ee;
+      border: 2px solid #ecfeff;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(10, 19, 34, 0.90);
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22d3ee;
+      flex-shrink: 0;
+    }
+
+    .part-label.bronze::before { background: #f59e0b; }
+    .part-label.seal::before   { background: #10b981; }
+    .part-label.warn::before   { background: #ef4444; }
+    .part-label.prop::before   { background: #eab308; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.72); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.2s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Header & Live Telemetry HUD -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center gap-2 border-b border-slate-700/50 pb-2 mb-2">
+      <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-base shrink-0">⚓</span>
+      <div>
+        <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">ציר מדחף, ברך ואטימה</h1>
+        <p class="text-[10px] text-cyan-300/90 font-medium">מודול #10 • משיט 30/60</p>
+      </div>
+    </div>
+
+    <!-- Live Telemetry Grid -->
+    <div class="grid grid-cols-2 gap-1.5 text-center">
+      <div class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60">
+        <div class="text-[10px] text-slate-400">סל"ד מנוע (RPM)</div>
+        <div id="hud-rpm" class="text-sm sm:text-base font-extrabold text-white tabular-nums" dir="ltr">1,400</div>
+      </div>
+
+      <div id="card-temp" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div id="lbl-temp-title" class="text-[10px] text-slate-400">טמפ' קופסת אטימה</div>
+        <div id="hud-temp" class="text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums" dir="ltr">36°C</div>
+      </div>
+
+      <div id="card-drip" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">קצב טפטוף (טיפות/דק')</div>
+        <div id="hud-drip" class="text-xs sm:text-sm font-extrabold text-sky-300 tabular-nums mt-0.5">8–10 (תקין)</div>
+      </div>
+
+      <div id="card-vib" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">רעידות / קוויטציה</div>
+        <div id="hud-vib" class="text-xs font-extrabold text-emerald-300 mt-0.5">נמוכות / אין</div>
+      </div>
+    </div>
+
+    <!-- Cavitation Risk Bar -->
+    <div class="mt-2 pt-1.5 border-t border-slate-700/50">
+      <div class="flex justify-between text-[10px] mb-1">
+        <span class="text-slate-400">סיכון קוויטציה (מנהור)</span>
+        <span id="hud-cav-text" class="font-bold text-emerald-300">נמוך (12%)</span>
+      </div>
+      <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+        <div id="hud-cav-bar" class="h-full bg-emerald-400 transition-all duration-200" style="width: 12%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none mt-0.5">⚠️</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+      <button id="btn-fix-fault" class="shrink-0 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer">
+        תקן
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Right Control Panel (RTL, Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse Toggle -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">שליטה, הנעה ותקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Drive System Switcher -->
+      <div class="bg-slate-900/75 p-1 rounded-xl border border-slate-700/60 grid grid-cols-2 gap-1">
+        <button id="btn-drive-shaft" class="py-1.5 px-1.5 rounded-lg text-[11.5px] font-extrabold transition cursor-pointer bg-cyan-400 text-slate-950 shadow">
+          הנעת ציר (Shaft)
+        </button>
+        <button id="btn-drive-sail" class="py-1.5 px-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer text-slate-300 hover:text-white">
+          ברך (Saildrive)
+        </button>
+      </div>
+
+      <!-- Propeller Type Toggle -->
+      <div class="bg-slate-900/75 p-1 rounded-xl border border-slate-700/60 grid grid-cols-2 gap-1">
+        <button id="btn-prop-fixed" class="py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-amber-400 text-slate-950 shadow">
+          מדחף קבוע (3 להבים)
+        </button>
+        <button id="btn-prop-folding" class="py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white">
+          מדחף מתקפל (2 להבים)
+        </button>
+      </div>
+
+      <!-- RPM & Simulation Speed Sliders -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11.5px] mb-1">
+            <span class="text-slate-300 font-medium">סל"ד מנוע (0 = הפלגת מפרש)</span>
+            <span id="rpm-display" class="text-amber-300 font-extrabold tabular-nums" dir="ltr">1,400 RPM</span>
+          </div>
+          <input id="rpm-slider" type="range" min="0" max="3000" step="100" value="1400" />
+          <div class="flex justify-between text-[9.5px] text-slate-400 mt-0.5">
+            <span>0 (סרק/מפרש)</span>
+            <span>3,000 (מלא)</span>
+          </div>
+        </div>
+
+        <div class="pt-1.5 border-t border-slate-700/50">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300 font-medium">מהירות סימולציה / הילוך איטי</span>
+            <span id="speed-display" class="text-cyan-300 font-bold tabular-nums" dir="ltr">1.00x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.05" max="2.0" step="0.05" value="1.0" />
+        </div>
+      </div>
+
+      <!-- Skipper Exam Fault Simulator (5 Modes) -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🔧 סימולטור תקלות למבחן:</div>
+        <div class="space-y-1" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. תקין (Normal)
+          </button>
+          <button data-fault="loose_gland" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-blue-400/60">
+            2. אטם משוחרר / טפטוף יתר
+          </button>
+          <button data-fault="tight_gland" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            3. אטם הדוק מדי (חימום יתר!)
+          </button>
+          <button data-fault="misalignment" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            4. חוסר כיול קווי (Misalignment)
+          </button>
+          <button data-fault="cavitation" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-cyan-400/60">
+            5. קוויטציה / מנהור (Cavitation)
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cam-overview" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎥 מבט כללי
+        </button>
+        <button id="btn-cam-seal" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔍 אטם ציר
+        </button>
+        <button id="btn-cam-prop" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔍 מדחף
+        </button>
+      </div>
+
+      <!-- Playback & View Toggles -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+          ⏸ השהה
+        </button>
+        <label class="flex items-center justify-center gap-1 bg-slate-800/75 px-1.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+          <span class="text-[10.5px] text-slate-200">חתך</span>
+        </label>
+        <label class="flex items-center justify-center gap-1 bg-slate-800/75 px-1.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+          <span class="text-[10.5px] text-slate-200">תוויות</span>
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Contextual Skipper Knowledge Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-5xl rounded-2xl px-4 py-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="shrink-0 px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 font-bold text-[11px]">דגש למבחן:</span>
+        <span id="bottom-tip-text" class="text-slate-200 leading-snug">
+          בקופסת אטימה מסורתית (Stuffing Box) עם חבל גרפיט, נדרש טפטוף קל של טיפה אחת כל כמה שניות בזמן סיבוב הציר כדי לקרר ולסכך את האטם ולמנוע שריפת הציר.
+        </span>
+      </div>
+      <div id="prop-state-badge" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold text-center">
+        מדחף קבוע (3 להבים)
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let engineRPM = 1400;
+    let driveMode = 'shaft';          // 'shaft' | 'saildrive'
+    let propType = 'fixed';           // 'fixed' | 'folding'
+    let faultMode = 'normal';         // 'normal' | 'loose_gland' | 'tight_gland' | 'misalignment' | 'cavitation'
+    let showCutaway = true;
+    let showLabels = true;
+
+    // Live animation states
+    let shaftAngle = 0;
+    let foldingAngle = 0;             // 0 = open (centrifugal), 1.38 rad (~79 deg) = folded back
+    let stuffingBoxTemp = 36;         // °C
+    let dripCooldown = 0;
+    let bilgeWaterLevel = 0.08;
+
+    // Camera transition
+    let camLerpActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    // Three.js Objects
+    let scene, camera, renderer, controls;
+    let hullFrontWallMesh, bilgeWaterMesh;
+
+    // Shaft Drive Assembly
+    let shaftDriveGroup, shaftEngineMountGroup, shaftLinePivot, shaftRotatingGroup;
+    let stuffingBoxMat, glandNutMesh;
+
+    // Saildrive Assembly
+    let saildriveGroup, saildrivePropShaftGroup;
+
+    // Propellers (attached dynamically to active shaft!)
+    let fixedPropGroup, foldingPropGroup;
+    let foldBlade1Pivot, foldBlade2Pivot;
+
+    // Particle Pools
+    const dripParticles = [];
+    const steamParticles = [];
+    const cavParticles = [];
+
+    // 3D Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0a1424, 0.013);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(1.5, 2.8, 12.6);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.6, 0.0, 0);
+      controls.minDistance = 3.2;
+      controls.maxDistance = 26;
+      controls.maxPolarAngle = Math.PI * 0.92;
+
+      controls.addEventListener('start', () => {
+        camLerpActive = false;
+      });
+
+      // Bright Balanced Studio Lighting (Inside Bilge + Underwater)
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e3a5f, 0.95));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.58));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 15, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.78);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const underwaterLight = new THREE.DirectionalLight(0x0ea5e9, 0.65);
+      underwaterLight.position.set(-4, -10, 8);
+      scene.add(underwaterLight);
+    }
+
+    // =========================================================================
+    // 3. SHARED PBR MATERIALS
+    // =========================================================================
+    const mats = {
+      hullFiberglass: new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f, metalness: 0.25, roughness: 0.52, side: THREE.DoubleSide
+      }),
+      hullCutawayWall: new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f, metalness: 0.25, roughness: 0.52, transparent: true, opacity: 0.85, side: THREE.DoubleSide
+      }),
+      waterlinePlane: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.22, roughness: 0.14, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      bilgeWater: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.58, roughness: 0.15, metalness: 0.05
+      }),
+      engineBlue: new THREE.MeshStandardMaterial({ color: 0x0f4c75, metalness: 0.55, roughness: 0.42 }),
+      stainlessSteel: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.94, roughness: 0.14 }),
+      forgedSteel: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.30 }),
+      bronze: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.88, roughness: 0.22 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.24 }),
+      zincAnode: new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.72, roughness: 0.46 }),
+      rubberBlack: new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.08, roughness: 0.86 }),
+      saildriveLeg: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.76, roughness: 0.32 }),
+      sternTubeGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x93c5fd, transparent: true, opacity: 0.26, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false
+      }),
+      graphiteRope: new THREE.MeshStandardMaterial({ color: 0x3f3f46, metalness: 0.25, roughness: 0.88 })
+    };
+
+    // Dynamic material for Stuffing Box (glows red-hot in tight_gland mode)
+    stuffingBoxMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706, metalness: 0.85, roughness: 0.24,
+      emissive: new THREE.Color(0x000000), emissiveIntensity: 0
+    });
+
+    // =========================================================================
+    // 4. BUILD PROPELLERS (Fixed 3-Blade & Folding 2-Blade)
+    // =========================================================================
+    function createPropellers() {
+      // 1. Fixed 3-Blade Bronze Propeller (origin at hub, faces -X aft)
+      fixedPropGroup = new THREE.Group();
+
+      const fHub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.30, 0.72, 22), mats.bronze);
+      fHub.rotation.z = Math.PI / 2;
+      fixedPropGroup.add(fHub);
+
+      const fCone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 20), mats.bronze);
+      fCone.rotation.z = Math.PI / 2;
+      fCone.position.x = -0.56;
+      fixedPropGroup.add(fCone);
+
+      // Sculpted elliptical-like blades
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(0, 0);
+      bladeShape.bezierCurveTo(0.28, 0.35, 0.38, 0.85, 0.12, 1.15);
+      bladeShape.bezierCurveTo(-0.08, 1.25, -0.34, 0.88, -0.22, 0.35);
+      bladeShape.closePath();
+
+      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.05, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 2
+      });
+      bladeGeo.translate(0, 0, -0.025);
+
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const pivot = new THREE.Group();
+        pivot.rotation.x = a;
+
+        const bMesh = new THREE.Mesh(bladeGeo, mats.bronze);
+        bMesh.position.y = 0.20;
+        bMesh.rotation.y = 0.52; // Hydrodynamic pitch
+        pivot.add(bMesh);
+        fixedPropGroup.add(pivot);
+      }
+
+      // 2. Folding 2-Blade Bronze Propeller (blades pivot smoothly backward when RPM === 0!)
+      foldingPropGroup = new THREE.Group();
+
+      const foldHub = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.58, 22), mats.bronze);
+      foldHub.rotation.z = Math.PI / 2;
+      foldingPropGroup.add(foldHub);
+
+      // Pivot ears on aft end of hub
+      const earMesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.46, 0.28), mats.bronze);
+      earMesh.position.x = -0.32;
+      foldingPropGroup.add(earMesh);
+
+      function buildFoldBlade(signY) {
+        const pGroup = new THREE.Group();
+        pGroup.position.set(-0.38, signY * 0.16, 0);
+
+        // Pivot pin
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.36, 12), mats.stainlessSteel);
+        pin.rotation.x = Math.PI / 2;
+        pGroup.add(pin);
+
+        // Blade extending along +Y or -Y when open; rotating around Z folds it toward -X!
+        const bMesh = new THREE.Mesh(bladeGeo, mats.bronze);
+        bMesh.scale.set(0.92, 1.05, 1.0);
+        if (signY < 0) bMesh.rotation.x = Math.PI;
+        bMesh.rotation.y = 0.44 * signY;
+        pGroup.add(bMesh);
+
+        return pGroup;
+      }
+
+      foldBlade1Pivot = buildFoldBlade(1);
+      foldBlade2Pivot = buildFoldBlade(-1);
+      foldingPropGroup.add(foldBlade1Pivot, foldBlade2Pivot);
+      foldingPropGroup.visible = false;
+    }
+
+    // =========================================================================
+    // 5. BUILD HULL, SHAFT DRIVE & SAILDRIVE 3D MODELS
+    // =========================================================================
+    function buildSceneModels() {
+      createPropellers();
+
+      // -----------------------------------------------------------------------
+      // A. CUTAWAY BOAT HULL & WATERLINE (Dry Bilge above, Seawater below)
+      // -----------------------------------------------------------------------
+      const hullShape = new THREE.Shape();
+      // Longitudinal side profile of aft hull bottom (rising gently toward stern on Left -X)
+      hullShape.moveTo(-6.2, -0.35);
+      hullShape.lineTo(-1.8, -0.85);
+      hullShape.lineTo(5.6, -0.85);
+      hullShape.lineTo(5.6, -1.15);
+      hullShape.lineTo(-1.8, -1.15);
+      hullShape.lineTo(-6.2, -0.65);
+      hullShape.closePath();
+
+      const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 4.8, bevelEnabled: false });
+      hullGeo.translate(0, 0, -2.4);
+      const hullBottom = new THREE.Mesh(hullGeo, mats.hullFiberglass);
+      scene.add(hullBottom);
+
+      // Aft Transom & Back Hull Side Wall
+      const backWall = new THREE.Mesh(new THREE.BoxGeometry(11.8, 3.6, 0.22), mats.hullFiberglass);
+      backWall.position.set(-0.3, 0.85, -2.35);
+      scene.add(backWall);
+
+      // Front Cutaway Wall (hidden when Cutaway X-Ray is ON)
+      hullFrontWallMesh = new THREE.Mesh(new THREE.BoxGeometry(11.8, 3.6, 0.20), mats.hullCutawayWall);
+      hullFrontWallMesh.position.set(-0.3, 0.85, 2.35);
+      hullFrontWallMesh.visible = !showCutaway;
+      scene.add(hullFrontWallMesh);
+
+      // Translucent Seawater Surface Plane at y = -0.15
+      const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), mats.waterlinePlane);
+      waterPlane.rotation.x = -Math.PI / 2;
+      waterPlane.position.y = -0.15;
+      scene.add(waterPlane);
+
+      // Bilge Water Sump Pool inside hull (rises when Loose Stuffing Box fault is active!)
+      const bilgeGeo = new THREE.BoxGeometry(4.2, 0.85, 4.2);
+      bilgeGeo.translate(0, 0.425, 0);
+      bilgeWaterMesh = new THREE.Mesh(bilgeGeo, mats.bilgeWater);
+      bilgeWaterMesh.position.set(0.6, -0.84, 0);
+      bilgeWaterMesh.scale.y = bilgeWaterLevel;
+      scene.add(bilgeWaterMesh);
+
+      // -----------------------------------------------------------------------
+      // B. MODE 1: CLASSICAL SHAFT DRIVE (הנעת ציר קלאסית)
+      // -----------------------------------------------------------------------
+      shaftDriveGroup = new THREE.Group();
+      scene.add(shaftDriveGroup);
+
+      // 1. Engine & Gearbox Output Assembly (Right +X, angled down ~9° toward stern)
+      const SHAFT_TILT = 0.16; // ~9.2 degrees downward toward -X
+      shaftEngineMountGroup = new THREE.Group();
+      shaftEngineMountGroup.position.set(3.25, 0.55, 0);
+      shaftEngineMountGroup.rotation.z = SHAFT_TILT;
+
+      // Engine Block & Gearbox Rear Housing
+      const engBlock = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.85, 1.85), mats.engineBlue);
+      engBlock.position.set(1.5, 0.35, 0);
+      shaftEngineMountGroup.add(engBlock);
+
+      const gbHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 1.15, 24), mats.forgedSteel);
+      gbHousing.rotation.z = Math.PI / 2;
+      gbHousing.position.set(-0.25, 0, 0);
+      shaftEngineMountGroup.add(gbHousing);
+
+      // Gearbox Output Flange (stationary reference side of coupling)
+      const gbFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.18, 24), mats.stainlessSteel);
+      gbFlange.rotation.z = Math.PI / 2;
+      gbFlange.position.set(-0.92, 0, 0);
+      shaftEngineMountGroup.add(gbFlange);
+
+      shaftDriveGroup.add(shaftEngineMountGroup);
+
+      // 2. Shaft Line Pivot (origin at Coupling Flange so Misalignment bends right at the flange!)
+      shaftLinePivot = new THREE.Group();
+      shaftLinePivot.position.set(2.34, 0.40, 0);
+      shaftLinePivot.rotation.z = SHAFT_TILT;
+      shaftDriveGroup.add(shaftLinePivot);
+
+      // Rotating Shaft Assembly inside shaftLinePivot
+      shaftRotatingGroup = new THREE.Group();
+      shaftLinePivot.add(shaftRotatingGroup);
+
+      // Shaft-side Coupling Flange + 4 Bolts
+      const shaftFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.22, 24), mats.forgedSteel);
+      shaftFlange.rotation.z = Math.PI / 2;
+      shaftFlange.position.x = -0.18;
+      shaftRotatingGroup.add(shaftFlange);
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.45, 6), mats.brass);
+        bolt.rotation.z = Math.PI / 2;
+        bolt.position.set(-0.10, Math.cos(a) * 0.40, Math.sin(a) * 0.40);
+        shaftRotatingGroup.add(bolt);
+      }
+
+      // Stainless Steel Propeller Shaft (length 8.2m scaled)
+      const propShaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 8.0, 24), mats.stainlessSteel);
+      propShaftMesh.rotation.z = Math.PI / 2;
+      propShaftMesh.position.x = -4.15;
+      shaftRotatingGroup.add(propShaftMesh);
+
+      // Visual Spiral Stripe on Shaft so rotation is unmistakably clear even at slow motion
+      const stripeGeo = new THREE.BoxGeometry(7.6, 0.04, 0.34);
+      const stripeMesh = new THREE.Mesh(stripeGeo, mats.forgedSteel);
+      stripeMesh.position.x = -4.15;
+      shaftRotatingGroup.add(stripeMesh);
+
+      // Zinc Shaft Anode Collar underwater
+      const shaftZinc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.45, 20), mats.zincAnode);
+      shaftZinc.rotation.z = Math.PI / 2;
+      shaftZinc.position.x = -6.15;
+      shaftRotatingGroup.add(shaftZinc);
+
+      // 3. Stationary Stern Tube, Bronze Stuffing Box & P-Bracket (aligned along nominal shaft line)
+      const sternAssembly = new THREE.Group();
+      sternAssembly.position.set(2.34, 0.40, 0);
+      sternAssembly.rotation.z = SHAFT_TILT;
+      shaftDriveGroup.add(sternAssembly);
+
+      // Stern Tube passing through hull bottom
+      const sternTube = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 2.5, 24, 1, true), mats.sternTubeGlass);
+      sternTube.rotation.z = Math.PI / 2;
+      sternTube.position.x = -3.45;
+      sternAssembly.add(sternTube);
+
+      // Heavy Rubber Hose + 2 Stainless Hose Clamps connecting Stern Tube to Stuffing Box
+      const rubHose = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.85, 24), mats.rubberBlack);
+      rubHose.rotation.z = Math.PI / 2;
+      rubHose.position.x = -2.15;
+      sternAssembly.add(rubHose);
+
+      [-2.42, -1.88].forEach((cx) => {
+        const clamp = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.03, 8, 24), mats.stainlessSteel);
+        clamp.rotation.y = Math.PI / 2;
+        clamp.position.x = cx;
+        sternAssembly.add(clamp);
+      });
+
+      // Detailed Bronze Stuffing Box (קופסת אטימה) at x = -1.35
+      const sbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.65, 24), stuffingBoxMat);
+      sbBody.rotation.z = Math.PI / 2;
+      sbBody.position.x = -1.45;
+      sternAssembly.add(sbBody);
+
+      // Large Hex Packing Gland Compression Nut + Lock Nut
+      glandNutMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.34, 6), stuffingBoxMat);
+      glandNutMesh.rotation.z = Math.PI / 2;
+      glandNutMesh.position.x = -1.05;
+      sternAssembly.add(glandNutMesh);
+
+      const lockNut = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.16, 6), mats.brass);
+      lockNut.rotation.z = Math.PI / 2;
+      lockNut.position.x = -1.30;
+      sternAssembly.add(lockNut);
+
+      // Braided Graphite Packing Rings visible at front lip of Stuffing Box
+      const packingRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.06, 10, 24), mats.graphiteRope);
+      packingRing.rotation.y = Math.PI / 2;
+      packingRing.position.x = -0.88;
+      sternAssembly.add(packingRing);
+
+      // Underwater P-Bracket (Strut) & Cutless Rubber Bearing at x = -7.05
+      const pBracketBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.95, 24), mats.bronze);
+      pBracketBarrel.rotation.z = Math.PI / 2;
+      pBracketBarrel.position.x = -7.05;
+      sternAssembly.add(pBracketBarrel);
+
+      // Cutless Fluted Black Rubber Bearing Liner inside P-Bracket
+      const cutlessLiner = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1.02, 20), mats.rubberBlack);
+      cutlessLiner.rotation.z = Math.PI / 2;
+      cutlessLiner.position.x = -7.05;
+      sternAssembly.add(cutlessLiner);
+
+      // Strut Arm connecting P-Bracket up to the Hull Bottom
+      const strutArm = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.65, 0.18), mats.bronze);
+      strutArm.position.set(-7.05, 0.92, 0);
+      strutArm.rotation.z = -SHAFT_TILT;
+      sternAssembly.add(strutArm);
+
+      // Attach Propellers initially to Classical Shaft Drive aft tip (x = -8.15)
+      fixedPropGroup.position.set(-8.15, 0, 0);
+      foldingPropGroup.position.set(-8.15, 0, 0);
+      shaftRotatingGroup.add(fixedPropGroup, foldingPropGroup);
+
+      // -----------------------------------------------------------------------
+      // C. MODE 2: SAILDRIVE ASSEMBLY (ברך / Saildrive)
+      // -----------------------------------------------------------------------
+      saildriveGroup = new THREE.Group();
+      saildriveGroup.visible = false;
+      scene.add(saildriveGroup);
+
+      // Marine Engine mounted directly to Saildrive Upper Housing
+      const sdEngine = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.85, 1.85), mats.engineBlue);
+      sdEngine.position.set(1.95, 0.75, 0);
+      saildriveGroup.add(sdEngine);
+
+      // Saildrive Upper Transmission Housing inside Bilge
+      const sdUpper = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.35, 1.15), mats.saildriveLeg);
+      sdUpper.position.set(-0.05, 0.35, 0);
+      saildriveGroup.add(sdUpper);
+
+      // Prominent Rubber Hull Diaphragm Seal (אטם גומי) + Clamping Ring on Hull Bed
+      const sdBed = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.32, 2.2), mats.hullFiberglass);
+      sdBed.position.set(-0.05, -0.72, 0);
+      saildriveGroup.add(sdBed);
+
+      const diaphragmSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.24, 32), mats.rubberBlack);
+      diaphragmSeal.position.set(-0.05, -0.52, 0);
+      saildriveGroup.add(diaphragmSeal);
+
+      const clampRing = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.08, 10, 32), mats.stainlessSteel);
+      clampRing.rotation.x = Math.PI / 2;
+      clampRing.position.set(-0.05, -0.40, 0);
+      saildriveGroup.add(clampRing);
+
+      // Streamlined Vertical Aluminum Saildrive Leg passing down through hull into water
+      const sdLeg = new THREE.Mesh(new THREE.BoxGeometry(0.88, 2.15, 0.34), mats.saildriveLeg);
+      sdLeg.position.set(-0.05, -1.65, 0);
+      saildriveGroup.add(sdLeg);
+
+      // Lower Gear Housing (Torpedo) underwater at y = -2.55
+      const sdTorpedo = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 1.45, 24), mats.saildriveLeg);
+      sdTorpedo.rotation.z = Math.PI / 2;
+      sdTorpedo.position.set(-0.15, -2.55, 0);
+      saildriveGroup.add(sdTorpedo);
+
+      const sdNoseCone = new THREE.Mesh(new THREE.SphereGeometry(0.36, 20, 16), mats.saildriveLeg);
+      sdNoseCone.position.set(0.58, -2.55, 0);
+      saildriveGroup.add(sdNoseCone);
+
+      // Ring Zinc Anode right ahead of Saildrive Propeller
+      const sdZinc = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.22, 24), mats.zincAnode);
+      sdZinc.rotation.z = Math.PI / 2;
+      sdZinc.position.set(-0.96, -2.55, 0);
+      saildriveGroup.add(sdZinc);
+
+      // Horizontal Saildrive Propeller Output Shaft
+      saildrivePropShaftGroup = new THREE.Group();
+      saildrivePropShaftGroup.position.set(-1.38, -2.55, 0);
+      const sdShortShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.65, 18), mats.stainlessSteel);
+      sdShortShaft.rotation.z = Math.PI / 2;
+      sdShortShaft.position.x = 0.20;
+      saildrivePropShaftGroup.add(sdShortShaft);
+      saildriveGroup.add(saildrivePropShaftGroup);
+
+      // -----------------------------------------------------------------------
+      // D. PARTICLE SYSTEMS (Stuffing Box Drips, Steam, Cavitation Bubbles)
+      // -----------------------------------------------------------------------
+      // 1. Water Drips / Heavy Leak Stream from Stuffing Box (world ~ x = 1.45, y = 0.20, z = 0)
+      const dripGeo = new THREE.SphereGeometry(0.065, 8, 8);
+      for (let i = 0; i < 40; i++) {
+        const dMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
+        const dMesh = new THREE.Mesh(dripGeo, dMat);
+        dMesh.visible = false;
+        scene.add(dMesh);
+        dripParticles.push({ mesh: dMesh, mat: dMat, active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 });
+      }
+
+      // 2. Rising White Steam Particles (when Stuffing Box is Overtight / Red-Hot)
+      const steamGeo = new THREE.SphereGeometry(0.16, 10, 10);
+      for (let i = 0; i < 28; i++) {
+        const sMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9, transparent: true, opacity: 0, depthWrite: false });
+        const sMesh = new THREE.Mesh(steamGeo, sMat);
+        scene.add(sMesh);
+        steamParticles.push({
+          mesh: sMesh, mat: sMat,
+          life: Math.random(),
+          vx: (Math.random() - 0.5) * 0.35,
+          vz: (Math.random() - 0.5) * 0.35
+        });
+      }
+
+      // 3. Swirling White Cavitation Vapor Bubbles at Propeller Blade Tips
+      const cavGeo = new THREE.SphereGeometry(0.085, 8, 8);
+      for (let i = 0; i < 95; i++) {
+        const cMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false });
+        const cMesh = new THREE.Mesh(cavGeo, cMat);
+        scene.add(cMesh);
+        cavParticles.push({
+          mesh: cMesh, mat: cMat,
+          t: Math.random(),
+          angle: Math.random() * Math.PI * 2,
+          radius: 0.72 + Math.random() * 0.55,
+          speed: 0.9 + Math.random() * 0.8
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // E. 3D PROJECTED BILINGUAL LABELS (Hebrew + English)
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        // Shaft Drive Labels
+        { text: 'פלאנג\' חיבור / Coupling Flange',       cls: 'warn',   mode: 'shaft',     pos: new THREE.Vector3(2.35, 1.15, 0) },
+        { text: 'קופסת אטימה / Stuffing Box',             cls: 'bronze', mode: 'shaft',     pos: new THREE.Vector3(1.15, 0.95, 0.35) },
+        { text: 'צינור ציר / Stern Tube',                 cls: '',       mode: 'shaft',     pos: new THREE.Vector3(-1.0, -0.35, 0.5) },
+        { text: 'מיסב חיצוני / Cutless Bearing',          cls: 'seal',   mode: 'shaft',     pos: new THREE.Vector3(-4.5, -1.65, 0.35) },
+        { text: 'ציר מדחף / Propeller Shaft',             cls: '',       mode: 'shaft',     pos: new THREE.Vector3(-2.6, -0.25, 0) },
+        { text: 'מדחף / Propeller',                       cls: 'prop',   mode: 'shaft',     pos: new THREE.Vector3(-5.85, -2.05, 0) },
+        // Saildrive Labels
+        { text: 'אטם גומי / Rubber Diaphragm',            cls: 'seal',   mode: 'saildrive', pos: new THREE.Vector3(-0.05, -0.15, 1.15) },
+        { text: 'רגל ברך / Saildrive Leg',                cls: '',       mode: 'saildrive', pos: new THREE.Vector3(0.65, -1.65, 0.4) },
+        { text: 'תמסורת תחתונה / Lower Gearcase',         cls: 'bronze', mode: 'saildrive', pos: new THREE.Vector3(0.25, -3.15, 0) },
+        { text: 'אנודת אבץ / Zinc Anode',                 cls: '',       mode: 'saildrive', pos: new THREE.Vector3(-0.96, -3.15, 0) },
+        { text: 'מדחף / Propeller',                       cls: 'prop',   mode: 'saildrive', pos: new THREE.Vector3(-2.15, -2.15, 0) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos, mode: def.mode });
+      });
+    }
+
+    // =========================================================================
+    // 6. UPDATE KINEMATICS, FOLDING PROP, DRIPS, CAVITATION & TELEMETRY
+    // =========================================================================
+    const colHotRed = new THREE.Color(0xef4444);
+    const projVec = new THREE.Vector3();
+
+    function spawnDrip(heavy) {
+      for (let i = 0; i < dripParticles.length; i++) {
+        const d = dripParticles[i];
+        if (!d.active) {
+          d.active = true;
+          d.mesh.visible = true;
+          d.x = 1.38 + (Math.random() - 0.5) * (heavy ? 0.14 : 0.04);
+          d.y = 0.05;
+          d.z = (Math.random() - 0.5) * (heavy ? 0.14 : 0.04);
+          d.vx = (Math.random() - 0.5) * (heavy ? 0.5 : 0.08);
+          d.vy = heavy ? -0.8 : -0.15;
+          d.vz = (Math.random() - 0.5) * (heavy ? 0.5 : 0.08);
+          d.mesh.scale.setScalar(heavy ? 1.25 : 0.95);
+          break;
+        }
+      }
+    }
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const now = performance.now() * 0.001;
+
+      // 1. Rotate Propeller Shaft based on RPM (with 2:1 gearbox reduction factor visually)
+      const omega = (engineRPM / 550) * 2.6;
+      shaftAngle += dt * omega;
+
+      if (driveMode === 'shaft') {
+        shaftRotatingGroup.rotation.x = shaftAngle;
+      } else {
+        saildrivePropShaftGroup.rotation.x = shaftAngle;
+      }
+
+      // 2. Folding 2-Blade Propeller Centrifugal Physics!
+      // RPM === 0 -> Blades fold backwards (+1.38 rad) to reduce drag under sail
+      // RPM > 0 -> Centrifugal force snaps blades open (0 rad)
+      const targetFold = (engineRPM === 0) ? 1.38 : 0.0;
+      foldingAngle = THREE.MathUtils.lerp(foldingAngle, targetFold, Math.min(1, deltaSec * 5.0));
+      foldBlade1Pivot.rotation.z = foldingAngle;
+      foldBlade2Pivot.rotation.z = -foldingAngle;
+
+      // 3. Misalignment Wobble (Shaft Drive only)
+      if (driveMode === 'shaft' && faultMode === 'misalignment') {
+        const wobbleAmp = engineRPM > 0 ? 0.055 : 0.0;
+        shaftLinePivot.rotation.z = 0.16 + 0.085 + Math.sin(shaftAngle * 2) * wobbleAmp;
+        shaftLinePivot.rotation.y = Math.cos(shaftAngle * 2) * wobbleAmp;
+      } else {
+        shaftLinePivot.rotation.z = THREE.MathUtils.lerp(shaftLinePivot.rotation.z, 0.16, 0.12);
+        shaftLinePivot.rotation.y = THREE.MathUtils.lerp(shaftLinePivot.rotation.y, 0.0, 0.12);
+      }
+
+      // 4. Stuffing Box Thermal Glow, Drips & Steam (Shaft Drive)
+      let targetTemp = 34 + (engineRPM / 3000) * 14;
+      if (driveMode === 'shaft' && faultMode === 'tight_gland' && engineRPM > 0) {
+        targetTemp = 115;
+      } else if (driveMode === 'shaft' && faultMode === 'misalignment' && engineRPM > 0) {
+        targetTemp = 68;
+      }
+      stuffingBoxTemp = THREE.MathUtils.lerp(stuffingBoxTemp, targetTemp, Math.min(1, deltaSec * 1.6));
+
+      const heatGlow = THREE.MathUtils.clamp((stuffingBoxTemp - 62) / 48, 0, 1);
+      stuffingBoxMat.emissive.copy(colHotRed);
+      stuffingBoxMat.emissiveIntensity = (driveMode === 'shaft') ? heatGlow * 1.35 : 0;
+
+      // Stuffing box drips
+      if (driveMode === 'shaft' && isPlaying) {
+        if (faultMode === 'loose_gland') {
+          // Heavy continuous water stream!
+          dripCooldown -= deltaSec;
+          if (dripCooldown <= 0) {
+            spawnDrip(true);
+            spawnDrip(true);
+            dripCooldown = 0.045;
+          }
+          bilgeWaterLevel = Math.min(0.68, bilgeWaterLevel + dt * 0.06);
+        } else if (faultMode === 'tight_gland') {
+          // ZERO drips!
+          bilgeWaterLevel = Math.max(0.08, bilgeWaterLevel - dt * 0.08);
+        } else if (engineRPM > 0) {
+          // Normal healthy cooling drip: 1 drop every ~1.6 sec visually
+          dripCooldown -= deltaSec * speedMultiplier;
+          if (dripCooldown <= 0) {
+            spawnDrip(false);
+            dripCooldown = 1.6;
+          }
+          bilgeWaterLevel = Math.max(0.08, bilgeWaterLevel - dt * 0.05);
+        }
+      } else {
+        bilgeWaterLevel = Math.max(0.08, bilgeWaterLevel - dt * 0.08);
+      }
+      bilgeWaterMesh.scale.y = bilgeWaterLevel;
+
+      // Animate falling drip particles
+      for (let i = 0; i < dripParticles.length; i++) {
+        const d = dripParticles[i];
+        if (!d.active) continue;
+        d.vy -= 4.8 * dt;
+        d.x += d.vx * dt;
+        d.y += d.vy * dt;
+        d.z += d.vz * dt;
+        d.mesh.position.set(d.x, d.y, d.z);
+        if (d.y < -0.78) {
+          d.active = false;
+          d.mesh.visible = false;
+        }
+      }
+
+      // Animate Rising Steam when Stuffing Box is Overtight
+      const showSteam = (driveMode === 'shaft' && faultMode === 'tight_gland' && stuffingBoxTemp > 70);
+      for (let i = 0; i < steamParticles.length; i++) {
+        const sp = steamParticles[i];
+        if (showSteam) {
+          sp.life = (sp.life + dt * 0.75) % 1;
+          sp.mesh.position.set(
+            1.2 + sp.vx * sp.life * 1.4,
+            0.35 + sp.life * 2.1,
+            sp.vz * sp.life * 1.4
+          );
+          sp.mesh.scale.setScalar(0.5 + sp.life * 1.6);
+          sp.mat.opacity = Math.sin(sp.life * Math.PI) * 0.55;
+        } else {
+          sp.mat.opacity = 0;
+        }
+      }
+
+      // 5. Cavitation Vapor Bubbles at Propeller Blade Tips
+      const isCavActive = (faultMode === 'cavitation' && engineRPM >= 1800) || (engineRPM >= 2800);
+      // Determine current world position of propeller hub
+      const propWorldX = driveMode === 'shaft' ? -5.72 : -1.38;
+      const propWorldY = driveMode === 'shaft' ? -0.90 : -2.55;
+
+      for (let i = 0; i < cavParticles.length; i++) {
+        const cp = cavParticles[i];
+        if (isCavActive && isPlaying) {
+          cp.t = (cp.t + dt * cp.speed * (engineRPM / 1800)) % 1;
+          const swirlA = cp.angle + cp.t * 5.2 + shaftAngle * 0.35;
+          const r = cp.radius * (1 - cp.t * 0.22);
+          cp.mesh.position.set(
+            propWorldX - cp.t * 2.6,
+            propWorldY + Math.cos(swirlA) * r,
+            Math.sin(swirlA) * r
+          );
+          // Bubbles expand then violently collapse
+          const size = Math.sin(cp.t * Math.PI) * (faultMode === 'cavitation' ? 1.35 : 0.75);
+          cp.mesh.scale.setScalar(Math.max(0.01, size));
+          cp.mat.opacity = Math.sin(cp.t * Math.PI) * (faultMode === 'cavitation' ? 0.88 : 0.45);
+        } else {
+          cp.mat.opacity = 0;
+        }
+      }
+
+      // 6. Update Telemetry HUD
+      updateTelemetryHUD(isCavActive);
+
+      // 7. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          if (item.mode !== driveMode) {
+            item.el.style.opacity = '0';
+            continue;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+
+      // 8. Smooth Camera Preset Lerp
+      if (camLerpActive) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLook, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.06) camLerpActive = false;
+      }
+    }
+
+    function updateTelemetryHUD(isCavActive) {
+      document.getElementById('hud-rpm').textContent = engineRPM.toLocaleString();
+
+      // Temp
+      const tempEl = document.getElementById('hud-temp');
+      const cardTemp = document.getElementById('card-temp');
+      const tRound = Math.round(stuffingBoxTemp);
+      tempEl.textContent = driveMode === 'saildrive' ? 'תקין (42°C)' : `${tRound}°C`;
+      if (driveMode === 'shaft' && tRound >= 75) {
+        tempEl.className = 'text-sm sm:text-base font-extrabold text-red-400 tabular-nums';
+        cardTemp.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else {
+        tempEl.className = 'text-sm sm:text-base font-extrabold text-emerald-400 tabular-nums';
+        cardTemp.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      }
+
+      // Drip Rate
+      const dripEl = document.getElementById('hud-drip');
+      const cardDrip = document.getElementById('card-drip');
+      if (driveMode === 'saildrive') {
+        dripEl.textContent = '0 (אטם יבש)';
+        dripEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5';
+        cardDrip.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      } else if (faultMode === 'loose_gland') {
+        dripEl.textContent = 'זרם רציף! 🚨';
+        dripEl.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+        cardDrip.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else if (faultMode === 'tight_gland') {
+        dripEl.textContent = '0 (סכנת חימום!)';
+        dripEl.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+        cardDrip.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else {
+        dripEl.textContent = engineRPM > 0 ? '8–10 (תקין)' : '0 (ציר עומד)';
+        dripEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300 mt-0.5';
+        cardDrip.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      }
+
+      // Vibration & Cavitation
+      const vibEl = document.getElementById('hud-vib');
+      const cardVib = document.getElementById('card-vib');
+      const cavText = document.getElementById('hud-cav-text');
+      const cavBar = document.getElementById('hud-cav-bar');
+
+      let cavPct = Math.round((engineRPM / 3000) * 35);
+      if (faultMode === 'cavitation' && engineRPM >= 1800) cavPct = 94;
+      else if (engineRPM >= 2800) cavPct = 76;
+
+      cavBar.style.width = `${cavPct}%`;
+
+      if (faultMode === 'misalignment' && driveMode === 'shaft' && engineRPM > 0) {
+        vibEl.textContent = 'רעידות חזקות! ⚠️';
+        vibEl.className = 'text-xs font-extrabold text-red-400 mt-0.5';
+        cardVib.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else if (isCavActive) {
+        vibEl.textContent = 'קוויטציה פעילה!';
+        vibEl.className = 'text-xs font-extrabold text-amber-300 mt-0.5';
+        cardVib.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+      } else {
+        vibEl.textContent = 'חלק / ללא';
+        vibEl.className = 'text-xs font-extrabold text-emerald-300 mt-0.5';
+        cardVib.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      }
+
+      if (cavPct >= 70) {
+        cavText.textContent = `גבוה מאוד (${cavPct}%)`;
+        cavText.className = 'font-bold text-red-400';
+        cavBar.className = 'h-full bg-red-500 transition-all duration-200';
+      } else if (cavPct >= 40) {
+        cavText.textContent = `בינוני (${cavPct}%)`;
+        cavText.className = 'font-bold text-amber-300';
+        cavBar.className = 'h-full bg-amber-400 transition-all duration-200';
+      } else {
+        cavText.textContent = `נמוך (${cavPct}%)`;
+        cavText.className = 'font-bold text-emerald-300';
+        cavBar.className = 'h-full bg-emerald-400 transition-all duration-200';
+      }
+
+      // Propeller Folding Badge
+      const propBadge = document.getElementById('prop-state-badge');
+      if (propType === 'fixed') {
+        propBadge.textContent = 'מדחף קבוע (3 להבים)';
+        propBadge.className = 'shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-200 text-[11px] font-bold text-center';
+      } else {
+        propBadge.textContent = engineRPM === 0
+          ? 'מדחף מתקפל: מקופל (מינימום גרר במפרש!)'
+          : 'מדחף מתקפל: פתוח בכוח צנטריפוגלי';
+        propBadge.className = engineRPM === 0
+          ? 'shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 text-[11px] font-bold text-center'
+          : 'shrink-0 px-2.5 py-1 rounded-lg bg-sky-500/25 border border-sky-400/70 text-sky-200 text-[11px] font-bold text-center';
+      }
+    }
+
+    // =========================================================================
+    // 7. MODE SWITCHING, PROPELLER TOGGLE & FAULT HANDLERS
+    // =========================================================================
+    function setDriveMode(mode) {
+      driveMode = mode;
+      const bShaft = document.getElementById('btn-drive-shaft');
+      const bSail = document.getElementById('btn-drive-sail');
+
+      if (mode === 'shaft') {
+        bShaft.className = 'py-1.5 px-1.5 rounded-lg text-[11.5px] font-extrabold transition cursor-pointer bg-cyan-400 text-slate-950 shadow';
+        bSail.className = 'py-1.5 px-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer text-slate-300 hover:text-white';
+        shaftDriveGroup.visible = true;
+        saildriveGroup.visible = false;
+
+        // Re-parent propellers onto Classical Shaft
+        fixedPropGroup.position.set(-8.15, 0, 0);
+        foldingPropGroup.position.set(-8.15, 0, 0);
+        shaftRotatingGroup.add(fixedPropGroup, foldingPropGroup);
+
+        document.getElementById('lbl-temp-title').textContent = 'טמפ\' קופסת אטימה';
+        document.getElementById('bottom-tip-text').textContent =
+          'בקופסת אטימה מסורתית (Stuffing Box) עם חבל גרפיט, נדרש טפטוף קל של טיפה אחת כל כמה שניות בזמן סיבוב הציר כדי לקרר ולסכך את האטם ולמנוע שריפת הציר.';
+      } else {
+        bSail.className = 'py-1.5 px-1.5 rounded-lg text-[11.5px] font-extrabold transition cursor-pointer bg-cyan-400 text-slate-950 shadow';
+        bShaft.className = 'py-1.5 px-1.5 rounded-lg text-[11.5px] font-bold transition cursor-pointer text-slate-300 hover:text-white';
+        shaftDriveGroup.visible = false;
+        saildriveGroup.visible = true;
+
+        // Re-parent propellers onto Saildrive Output Shaft
+        fixedPropGroup.position.set(0, 0, 0);
+        foldingPropGroup.position.set(0, 0, 0);
+        saildrivePropShaftGroup.add(fixedPropGroup, foldingPropGroup);
+
+        document.getElementById('lbl-temp-title').textContent = 'טמפ\' שמן ברך';
+        document.getElementById('bottom-tip-text').textContent =
+          'במערכת ברך (Saildrive) אין ציר ארוך ואין קופסת אטימה מטפטפת. האטימה לגוף הספינה נעשית באמצעות אטם גומי גדול (Diaphragm) שיש להחליף לפי הוראות יצרן (לרוב כל 7 שנים).';
+
+        if (faultMode === 'loose_gland' || faultMode === 'tight_gland' || faultMode === 'misalignment') {
+          setFaultMode('normal');
+        }
+      }
+    }
+
+    function setPropType(type) {
+      propType = type;
+      const bFixed = document.getElementById('btn-prop-fixed');
+      const bFold = document.getElementById('btn-prop-folding');
+
+      if (type === 'fixed') {
+        bFixed.className = 'py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-amber-400 text-slate-950 shadow';
+        bFold.className = 'py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white';
+        fixedPropGroup.visible = true;
+        foldingPropGroup.visible = false;
+      } else {
+        bFold.className = 'py-1.5 px-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-amber-400 text-slate-950 shadow';
+        bFixed.className = 'py-1.5 px-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer text-slate-300 hover:text-white';
+        fixedPropGroup.visible = false;
+        foldingPropGroup.visible = true;
+      }
+    }
+
+    function setFaultMode(mode) {
+      if (driveMode === 'saildrive' && (mode === 'loose_gland' || mode === 'tight_gland' || mode === 'misalignment')) {
+        setDriveMode('shaft');
+      }
+      faultMode = mode;
+
+      // Update Fault Buttons
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      const banner = document.getElementById('fault-banner');
+      const icon = document.getElementById('banner-icon');
+      const title = document.getElementById('banner-title');
+      const desc = document.getElementById('banner-desc');
+      const tip = document.getElementById('bottom-tip-text');
+
+      if (mode === 'normal') {
+        banner.classList.add('hidden');
+        tip.textContent = driveMode === 'shaft'
+          ? 'בקופסת אטימה מסורתית (Stuffing Box) עם חבל גרפיט, נדרש טפטוף קל של טיפה אחת כל כמה שניות בזמן סיבוב הציר כדי לקרר ולסכך את האטם.'
+          : 'במערכת ברך (Saildrive) האטימה לגוף נעשית באמצעות אטם גומי (Diaphragm) יבש שמוחלף כל כ-7 שנים.';
+      } else if (mode === 'loose_gland') {
+        icon.textContent = '💧';
+        title.textContent = 'תקלה: אטם ציר משוחרר / טפטוף יתר לבילג\'!';
+        desc.textContent = 'זרם מים רציף חודר מקופסת האטימה וממלא את השיפולים. פעולת סקיפר: הדק בעדינות (רבע סיבוב בכל פעם) את אום ההידוק ונעל את אום הנגד עד חזרה לטפטוף קל, וודא שמשאבת השיפולים תקינה.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'אין להדק את קופסת האטימה בכוח רב מדי בבת אחת! מהדקים בהדרגה עד לטפטוף של טיפה כל 5–10 שניות בזמן עבודה.';
+      } else if (mode === 'tight_gland') {
+        if (engineRPM < 1200) {
+          engineRPM = 1800;
+          document.getElementById('rpm-slider').value = 1800;
+          document.getElementById('rpm-display').textContent = '1,800 RPM';
+        }
+        icon.textContent = '🔥';
+        title.textContent = 'סכנה: קופסת אטימה הדוקה מדי — חימום יתר ושריפת הציר!';
+        desc.textContent = 'אפס טפטוף מים = אין קירור! האטם לוהט ומעלה קיטור ועלול לחרוץ את ציר הנירוסטה. פעולת סקיפר: שחרר מעט את אום ההידוק עד חידוש טפטוף הקירור.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'חוק ברזל במבחן: קופסת אטימה מסורתית חייבת להיות קרה למגע ולטפטף מעט בעבודה — אטם "יבש לגמרי" וחם מדי יחרוץ את הציר!';
+      } else if (mode === 'misalignment') {
+        if (engineRPM < 1200) {
+          engineRPM = 1600;
+          document.getElementById('rpm-slider').value = 1600;
+          document.getElementById('rpm-display').textContent = '1,600 RPM';
+        }
+        icon.textContent = '📐';
+        title.textContent = 'תקלה: חוסר כיול קווי (Shaft Misalignment)';
+        desc.textContent = 'אי-התאמה זוויתית בפלאנג\' החיבור בין הגיר לציר גורמת לרעידות חזקות, שחיקת מיסב ה-Cutless, התחממות האטם ובלאי במיסבי הגיר. נדרש כיול תושבות מנוע (מד עלים < 0.1 מ"מ).';
+        banner.classList.remove('hidden');
+        tip.textContent = 'כיול קווי (Alignment) בודקים כשהספינה במים (אחרי שהגוף התייצב) ע"י הפרדת הפלאנג\'ים ובדיקת מרווח אחיד עם מד עלים (Feeler Gauge).';
+      } else if (mode === 'cavitation') {
+        engineRPM = 2800;
+        document.getElementById('rpm-slider').value = 2800;
+        document.getElementById('rpm-display').textContent = '2,800 RPM';
+        icon.textContent = '🫧';
+        title.textContent = 'תופעת קוויטציה / מנהור (Cavitation)';
+        desc.textContent = 'בסל"ד גבוה מאוד נוצר תת-לחץ בצד היניקה של להבי המדחף, המים רותחים לבועות אדים הקורסות בעוצמה על הלהבים — גורם לאיבוד דחף, רעידות ואיכול (ארוזיה) במתכת המדחף!';
+        banner.classList.remove('hidden');
+        tip.textContent = 'פתרון מיידי לקוויטציה בים: הורדת סל"ד! גורמים נפוצים: סל"ד יתר, להב פגום/עקום, או זיהום ימי (ברניקלס) על המדחף.';
+      }
+    }
+
+    function setCameraPreset(pos, look) {
+      camTargetPos.set(...pos);
+      camTargetLook.set(...look);
+      camLerpActive = true;
+    }
+
+    function initControlsUI() {
+      document.getElementById('btn-drive-shaft').addEventListener('click', () => setDriveMode('shaft'));
+      document.getElementById('btn-drive-sail').addEventListener('click', () => setDriveMode('saildrive'));
+      document.getElementById('btn-prop-fixed').addEventListener('click', () => setPropType('fixed'));
+      document.getElementById('btn-prop-folding').addEventListener('click', () => setPropType('folding'));
+
+      document.getElementById('rpm-slider').addEventListener('input', (e) => {
+        engineRPM = parseInt(e.target.value, 10);
+        document.getElementById('rpm-display').textContent = `${engineRPM.toLocaleString()} RPM`;
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(2)}x`;
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+      document.getElementById('btn-fix-fault').addEventListener('click', () => setFaultMode('normal'));
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        hullFrontWallMesh.visible = !showCutaway;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      // Camera Presets
+      document.getElementById('btn-cam-overview').addEventListener('click', () => setCameraPreset([1.5, 2.8, 12.6], [-0.6, 0.0, 0]));
+      document.getElementById('btn-cam-seal').addEventListener('click', () => {
+        if (driveMode === 'shaft') setCameraPreset([1.6, 1.4, 4.6], [1.2, 0.25, 0]);
+        else setCameraPreset([1.2, 1.2, 5.2], [-0.05, -0.5, 0]);
+      });
+      document.getElementById('btn-cam-prop').addEventListener('click', () => {
+        if (driveMode === 'shaft') setCameraPreset([-7.8, -0.6, 4.4], [-5.5, -1.0, 0]);
+        else setCameraPreset([-3.8, -1.8, 4.5], [-1.38, -2.55, 0]);
+      });
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 8. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildSceneModels();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

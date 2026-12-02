@@ -1,0 +1,1379 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #7: מערכות קירור ימיות – משיט 30/60</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #142b47 0%, #0a1526 62%, #040912 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Glassmorphism */
+    .glass-panel {
+      background: rgba(12, 23, 40, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #22d3ee;
+      border: 2px solid #ecfeff;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.65);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(10, 20, 35, 0.90);
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22d3ee;
+      flex-shrink: 0;
+    }
+
+    .part-label.raw::before     { background: #3b82f6; }
+    .part-label.fresh::before   { background: #22c55e; }
+    .part-label.hot::before     { background: #f97316; }
+    .part-label.keel::before    { background: #f59e0b; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.72); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.25s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Live Telemetry HUD -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center justify-between border-b border-slate-700/50 pb-2 mb-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-base">🌊</span>
+        <div>
+          <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">מערכות קירור ימיות</h1>
+          <p class="text-[10px] text-cyan-300/90 font-medium">מודול #7 • משיט 30/60</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 Live Telemetry Readouts -->
+    <div class="grid grid-cols-2 gap-1.5 text-center">
+      <div id="card-temp" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">טמפ' מנוע (°C)</div>
+        <div id="hud-temp" class="text-base font-extrabold text-emerald-400 tabular-nums" dir="ltr">82°C</div>
+      </div>
+      <div id="card-flow" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">ספיקת מי ים (L/min)</div>
+        <div id="hud-flow" class="text-base font-extrabold text-sky-400 tabular-nums" dir="ltr">28.0</div>
+      </div>
+      <div class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60">
+        <div class="text-[10px] text-slate-400">מצב טרמוסטט</div>
+        <div id="hud-thermostat" class="text-xs font-extrabold text-emerald-300 mt-0.5">פתוח</div>
+      </div>
+      <div id="card-exhaust" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">יציאת מים בפליטה</div>
+        <div id="hud-exhaust" class="text-xs font-extrabold text-cyan-300 mt-0.5">זרימה תקינה</div>
+      </div>
+    </div>
+
+    <!-- Compact Flow Color Legend -->
+    <div class="mt-2 pt-2 border-t border-slate-700/50 grid grid-cols-2 gap-1 text-[10px] text-slate-300">
+      <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>מי ים קרים</span>
+      <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-300 inline-block"></span>מי ים חמים לפליטה</span>
+      <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-400 inline-block"></span>מים מתוקים קרים</span>
+      <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-orange-500 inline-block"></span>מים מתוקים חמים</span>
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[90vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-lg leading-none mt-0.5">🚨</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+      <button id="btn-fix-fault" class="shrink-0 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer">
+        תקן
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Right Control & Fault Simulator Panel (RTL) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[86vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">שליטה וסימולטור תקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Cooling System Mode Switcher (3 Modes) -->
+      <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+        <div class="text-[11px] font-bold text-cyan-300 mb-1.5">סוג מערכת הקירור:</div>
+        <div class="space-y-1">
+          <button data-sys="indirect" class="sys-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-cyan-500/25 border-cyan-400 text-white">
+            1. קירור סגור (מחליף חום)
+          </button>
+          <button data-sys="direct" class="sys-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-blue-400/60">
+            2. קירור ישיר (מי ים בלבד)
+          </button>
+          <button data-sys="keel" class="sys-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            3. קירור קוער (Keel Cooling)
+          </button>
+        </div>
+      </div>
+
+      <!-- Exam Fault Simulator (4 Modes) -->
+      <div class="bg-slate-900/70 rounded-xl p-2 border border-slate-700/50">
+        <div class="text-[11px] font-bold text-amber-300 mb-1.5">🔧 סימולטור תקלות למבחן:</div>
+        <div class="space-y-1" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            ✅ פעולה תקינה
+          </button>
+          <button data-fault="clogged_seacock" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            🛍️ סתימה בברז ים / מסנן (שקית ניילון)
+          </button>
+          <button data-fault="broken_impeller" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            ⚙️ אימפלר שבור (3 כנפיים קרועות)
+          </button>
+          <button data-fault="stuck_thermostat" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            🌡️ טרמוסטט תפוס סגור (מלכודת מבחן!)
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cam-overview" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎥 מבט כללי
+        </button>
+        <button id="btn-cam-impeller" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔍 תקריב אימפלר
+        </button>
+        <button id="btn-cam-hx" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-cyan-500/25 hover:border-cyan-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔍 מחליף חום
+        </button>
+      </div>
+
+      <!-- Animation & View Controls -->
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-play-pause" class="flex-1 py-1.5 px-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+            ⏸ השהה
+          </button>
+          <span id="speed-display" class="text-xs font-bold text-cyan-300 tabular-nums w-12 text-center" dir="ltr">1.00x</span>
+        </div>
+
+        <input id="speed-slider" type="range" min="0.05" max="2.0" step="0.05" value="1.0" />
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">חתך שקוף</span>
+            <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-800/70 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">תוויות חלקים</span>
+            <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Contextual Skipper Note -->
+      <div class="bg-sky-950/45 rounded-xl p-2.5 border border-sky-500/35">
+        <div class="text-[11px] font-extrabold text-cyan-300 mb-0.5">📘 דגש למבחן:</div>
+        <p id="system-note" class="text-[11px] text-slate-200 leading-snug">
+          בקירור סגור, מי הים עוברים בתוך צינורות הנחושת של מחליף החום ומקררים את המים המתוקים (עם נוזל קירור/אנטי-פריז) מבלי להתערבב עמם.
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let systemMode = 'indirect';      // 'indirect' | 'direct' | 'keel'
+    let faultMode = 'normal';         // 'normal' | 'clogged_seacock' | 'broken_impeller' | 'stuck_thermostat'
+
+    let engineTemp = 82.0;            // °C
+    let rawFlowLpm = 28.0;            // L/min
+    let thermostatOpenAmt = 1.0;      // 0 (closed) to 1 (open)
+
+    // Smooth camera preset transition
+    let camLerpActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    // Three.js Scene & Groups
+    let scene, camera, renderer, controls;
+    let rawWaterGroup, heatExchangerGroup, circPumpGroup, wetExhaustGroup, dryExhaustGroup, keelCoolerGroup;
+    let directPipesGroup, indirectPipesGroup, keelPipesGroup;
+
+    // Animated Mechanical Parts
+    let engineBlockMat, jacketMat, hxShellMat;
+    let impellerHubGroup;
+    const impellerBlades = [];        // 6 rubber blades (3 hidden when broken!)
+    let brokenVanePiecesGroup;        // Debris lodged at Heat Exchanger inlet
+    let plasticBagMesh;               // Obstruction at hull seacock intake
+    let circPulleyGroup;
+    let thermostatDiscMesh;
+
+    // Pipe Curves & Particle Pools
+    const rawColdCurves = [];
+    const rawWarmCurves = [];
+    const freshCoolCurves = [];
+    const freshHotCurves = [];
+    const bypassCurves = [];
+    const directColdCurves = [];
+    const directWarmCurves = [];
+    const keelCoolCurves = [];
+    const keelHotCurves = [];
+
+    const particles = [];             // Unified particle pool with tags
+    const exhaustSprayParticles = [];
+
+    // 3D Projected HTML Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0a1526, 0.012);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(0.4, 5.2, 15.2);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.22;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0.5, 1.5, 0);
+      controls.minDistance = 3.2;
+      controls.maxDistance = 28;
+      controls.maxPolarAngle = Math.PI * 0.9;
+
+      controls.addEventListener('start', () => {
+        camLerpActive = false;
+      });
+
+      // Bright Balanced Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.92));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 16, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const underLight = new THREE.DirectionalLight(0x22d3ee, 0.45);
+      underLight.position.set(0, -10, 6);
+      scene.add(underLight);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS
+    // =========================================================================
+    const mats = {
+      hullFiberglass: new THREE.MeshStandardMaterial({ color: 0x1e3a5f, metalness: 0.25, roughness: 0.55, side: THREE.DoubleSide }),
+      waterSurface: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.24, roughness: 0.15, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.24 }),
+      copper: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.88, roughness: 0.22 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.30 }),
+      polishedSteel: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 }),
+      rubberBlack: new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.1, roughness: 0.82 }),
+      valveRed: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.4 }),
+      exhaustDark: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.42 }),
+      clearGlass: new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe, transparent: true, opacity: 0.26, roughness: 0.1, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      pipeGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8, transparent: true, opacity: 0.26, roughness: 0.15, metalness: 0.1,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      plasticBag: new THREE.MeshStandardMaterial({
+        color: 0xf8fafc, transparent: true, opacity: 0.78, roughness: 0.4, side: THREE.DoubleSide
+      })
+    };
+
+    engineBlockMat = new THREE.MeshStandardMaterial({
+      color: 0x0f4c75, metalness: 0.52, roughness: 0.45,
+      transparent: true, opacity: 0.34, side: THREE.DoubleSide,
+      emissive: new THREE.Color(0x000000), emissiveIntensity: 0
+    });
+
+    jacketMat = new THREE.MeshBasicMaterial({
+      color: 0x22c55e, transparent: true, opacity: 0.32, depthWrite: false
+    });
+
+    hxShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.22, roughness: 0.15, metalness: 0.2,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    // Helper: create a transparent pipe tube along a curve
+    function addPipe(group, points, radius = 0.11, mat = mats.pipeGlass) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 32, radius, 12, false), mat);
+      group.add(mesh);
+      return curve;
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D COOLING SYSTEM COMPONENTS
+    // =========================================================================
+    function buildCoolingModel() {
+      // -----------------------------------------------------------------------
+      // A. CUTAWAY BOAT HULL BOTTOM, TRANSOM WALL & WATERLINE
+      // -----------------------------------------------------------------------
+      // Hull bottom slab
+      const hullBottom = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.28, 5.4), mats.hullFiberglass);
+      hullBottom.position.set(0.2, -0.78, 0);
+      scene.add(hullBottom);
+
+      // Aft/Side Hull Wall on Right (+X) for Exhaust Thru-Hull Discharge
+      const hullSideWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.4, 5.4), mats.hullFiberglass);
+      hullSideWall.position.set(7.65, 0.8, 0);
+      scene.add(hullSideWall);
+
+      // Semi-transparent Sea Waterline Plane
+      const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(26, 16), mats.waterSurface);
+      waterPlane.rotation.x = -Math.PI / 2;
+      waterPlane.position.y = -0.15;
+      scene.add(waterPlane);
+
+      // -----------------------------------------------------------------------
+      // B. ENGINE BLOCK WITH VISIBLE INTERNAL COOLING JACKETS
+      // -----------------------------------------------------------------------
+      const engineGroup = new THREE.Group();
+      engineGroup.position.set(0.3, 1.45, -0.45);
+
+      // Main Engine Block Outer Shell (Cutaway toggleable)
+      const blockMesh = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.25, 2.0), engineBlockMat);
+      engineGroup.add(blockMesh);
+
+      // Crisp wireframe outline for block
+      engineGroup.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(3.4, 2.25, 2.0)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      ));
+
+      // 4 Internal Cylinder Liners surrounded by Glowing Cooling Jackets
+      for (let i = 0; i < 4; i++) {
+        const cx = -1.12 + i * 0.75;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.75, 20), mats.steel);
+        cyl.position.set(cx, 0.05, 0);
+        engineGroup.add(cyl);
+
+        // Visible Cooling Jacket Sleeve around each cylinder
+        const jacket = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.55, 20, 1, true), jacketMat);
+        jacket.position.set(cx, 0.05, 0);
+        engineGroup.add(jacket);
+      }
+
+      // Valve Cover on top
+      const valveCover = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 1.35), mats.steel);
+      valveCover.position.set(0, 1.32, 0);
+      engineGroup.add(valveCover);
+
+      // Exhaust Manifold on Right-Back (+X)
+      const exManifold = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 3.1, 16), mats.exhaustDark);
+      exManifold.rotation.z = Math.PI / 2;
+      exManifold.position.set(0.3, 0.95, -0.95);
+      engineGroup.add(exManifold);
+
+      // Engine Mounts to Hull Bottom
+      [-1.2, 1.2].forEach((mx) => {
+        const mount = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 2.1), mats.exhaustDark);
+        mount.position.set(mx, -1.55, 0);
+        engineGroup.add(mount);
+      });
+
+      scene.add(engineGroup);
+
+      // -----------------------------------------------------------------------
+      // C. RAW WATER CIRCUIT COMPONENTS (Seacock, Strainer, Impeller Pump)
+      // -----------------------------------------------------------------------
+      rawWaterGroup = new THREE.Group();
+      scene.add(rawWaterGroup);
+
+      // 1. Seacock (ברז ים) mounted on Hull Bottom at x = -5.8
+      const seacockGroup = new THREE.Group();
+      seacockGroup.position.set(-5.8, -0.45, 0.75);
+
+      // Underwater Bronze Strainer Grate (Thru-Hull Scoop)
+      const scoop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.24, 0.35, 16), mats.brass);
+      scoop.position.y = -0.52;
+      seacockGroup.add(scoop);
+
+      // Brass Ball Valve Body & Red Handle
+      const scBody = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.65, 18), mats.brass);
+      scBody.position.y = 0.05;
+      seacockGroup.add(scBody);
+
+      const scHandle = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.10, 0.16), mats.valveRed);
+      scHandle.position.set(0.35, 0.15, 0.22);
+      seacockGroup.add(scHandle);
+
+      // Plastic Bag Obstruction (visible in 'clogged_seacock' fault mode!)
+      const bagGeo = new THREE.DodecahedronGeometry(0.55, 1);
+      bagGeo.scale(1.3, 0.45, 1.1);
+      plasticBagMesh = new THREE.Mesh(bagGeo, mats.plasticBag);
+      plasticBagMesh.position.set(0, -0.78, 0);
+      plasticBagMesh.visible = false;
+      seacockGroup.add(plasticBagMesh);
+
+      rawWaterGroup.add(seacockGroup);
+
+      // 2. Sea Strainer (מסנן מי ים) at x = -4.2
+      const strainerGroup = new THREE.Group();
+      strainerGroup.position.set(-4.2, 0.55, 0.75);
+
+      // Outer Clear Acrylic Cylinder
+      strainerGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 1.25, 24), mats.clearGlass));
+      // Internal Perforated Mesh Basket (wireframe + translucent mesh)
+      const basket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.40, 1.05, 16, 6, true),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, wireframe: true })
+      );
+      strainerGroup.add(basket);
+      // Clear Top Lid with Wingnuts
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.12, 24), mats.clearGlass);
+      lid.position.y = 0.66;
+      strainerGroup.add(lid);
+      const wingnut = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.10), mats.brass);
+      wingnut.position.y = 0.78;
+      strainerGroup.add(wingnut);
+
+      rawWaterGroup.add(strainerGroup);
+
+      // 3. Raw Water Impeller Pump (משאבת אימפלר) at x = -2.15, y = 0.85, z = 1.65 (Facing +Z!)
+      const impellerGroup = new THREE.Group();
+      impellerGroup.position.set(-2.15, 0.85, 1.65);
+
+      // Bronze Cylindrical Pump Housing (back + outer rim)
+      const pumpBack = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.18, 32), mats.brass);
+      pumpBack.rotation.x = Math.PI / 2;
+      pumpBack.position.z = -0.26;
+      impellerGroup.add(pumpBack);
+
+      const pumpWall = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.84, 0.52, 32, 1, true), mats.brass);
+      pumpWall.rotation.x = Math.PI / 2;
+      impellerGroup.add(pumpWall);
+
+      // Eccentric Cam Block inside top of housing (compresses rubber blades as they pass!)
+      const camBlock = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.44), mats.copper);
+      camBlock.position.set(0, 0.68, 0);
+      impellerGroup.add(camBlock);
+
+      // Rotating Rubber Hub & 6 Flexible Rubber Blades
+      impellerHubGroup = new THREE.Group();
+      const hubMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.44, 20), mats.rubberBlack);
+      hubMesh.rotation.x = Math.PI / 2;
+      impellerHubGroup.add(hubMesh);
+      const shaftPin = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.54, 14), mats.polishedSteel);
+      shaftPin.rotation.x = Math.PI / 2;
+      impellerHubGroup.add(shaftPin);
+
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        const bladePivot = new THREE.Group();
+        bladePivot.rotation.z = angle;
+
+        const bladeGeo = new THREE.BoxGeometry(0.11, 0.52, 0.42);
+        const bladeMesh = new THREE.Mesh(bladeGeo, mats.rubberBlack);
+        bladeMesh.position.y = 0.45;
+        // Slight backward sweep for realism
+        bladeMesh.rotation.z = -0.18;
+        bladePivot.add(bladeMesh);
+
+        impellerHubGroup.add(bladePivot);
+        impellerBlades.push({ pivot: bladePivot, mesh: bladeMesh, baseAngle: angle });
+      }
+      impellerGroup.add(impellerHubGroup);
+
+      // Transparent Front Inspection Plate + 4 Brass Bolts
+      const frontCover = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.06, 32), mats.clearGlass);
+      frontCover.rotation.x = Math.PI / 2;
+      frontCover.position.z = 0.28;
+      impellerGroup.add(frontCover);
+
+      for (let i = 0; i < 4; i++) {
+        const ba = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 6), mats.brass);
+        bolt.rotation.x = Math.PI / 2;
+        bolt.position.set(Math.cos(ba) * 0.72, Math.sin(ba) * 0.72, 0.30);
+        impellerGroup.add(bolt);
+      }
+
+      rawWaterGroup.add(impellerGroup);
+
+      // -----------------------------------------------------------------------
+      // D. HEAT EXCHANGER (מחליף חום) WITH COPPER TUBE BUNDLE + PRESSURE CAP
+      // -----------------------------------------------------------------------
+      heatExchangerGroup = new THREE.Group();
+      heatExchangerGroup.position.set(1.65, 3.75, -0.45);
+
+      // Transparent Outer Cutaway Cylindrical Shell
+      const hxShell = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 3.2, 32, 1, true), hxShellMat);
+      hxShell.rotation.z = Math.PI / 2;
+      heatExchangerGroup.add(hxShell);
+
+      // Brass End Caps (Left & Right)
+      [-1.65, 1.65].forEach((ex) => {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.24, 28), mats.brass);
+        cap.rotation.z = Math.PI / 2;
+        cap.position.x = ex;
+        heatExchangerGroup.add(cap);
+      });
+
+      // Internal Copper Tube Bundle (7 parallel copper tubes!)
+      const tubeOffsets = [
+        [0, 0],
+        [0.32, 0], [-0.32, 0],
+        [0.16, 0.28], [-0.16, 0.28],
+        [0.16, -0.28], [-0.16, -0.28]
+      ];
+      tubeOffsets.forEach(([ty, tz]) => {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 3.15, 12), mats.copper);
+        tube.rotation.z = Math.PI / 2;
+        tube.position.set(0, ty, tz);
+        heatExchangerGroup.add(tube);
+      });
+
+      // Top Expansion Tank Neck & Radiator Pressure Cap
+      const capNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.38, 18), mats.brass);
+      capNeck.position.set(-0.65, 0.78, 0);
+      heatExchangerGroup.add(capNeck);
+      const pressureCap = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 18), mats.polishedSteel);
+      pressureCap.position.set(-0.65, 1.0, 0);
+      heatExchangerGroup.add(pressureCap);
+
+      // Broken Rubber Impeller Vane Debris lodged at Heat Exchanger inlet (visible in 'broken_impeller' mode!)
+      brokenVanePiecesGroup = new THREE.Group();
+      brokenVanePiecesGroup.position.set(-1.45, 0, 0);
+      for (let i = 0; i < 3; i++) {
+        const debris = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 0.18), mats.rubberBlack);
+        debris.position.set(0, (i - 1) * 0.24, (i % 2 === 0 ? 0.15 : -0.15));
+        debris.rotation.set(i * 0.7, i * 0.5, 0.4);
+        brokenVanePiecesGroup.add(debris);
+      }
+      brokenVanePiecesGroup.visible = false;
+      heatExchangerGroup.add(brokenVanePiecesGroup);
+
+      scene.add(heatExchangerGroup);
+
+      // -----------------------------------------------------------------------
+      // E. FRESHWATER CIRCULATION PUMP & THERMOSTAT HOUSING
+      // -----------------------------------------------------------------------
+      circPumpGroup = new THREE.Group();
+      scene.add(circPumpGroup);
+
+      // Freshwater Circulation Pump (משאבת סחרור) mounted on front of block
+      const cpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.48, 0.42, 24), mats.steel);
+      cpBody.rotation.x = Math.PI / 2;
+      cpBody.position.set(-0.45, 1.15, 0.78);
+      circPumpGroup.add(cpBody);
+
+      circPulleyGroup = new THREE.Group();
+      circPulleyGroup.position.set(-0.45, 1.15, 1.12);
+      const pulleyWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 24), mats.exhaustDark);
+      pulleyWheel.rotation.x = Math.PI / 2;
+      circPulleyGroup.add(pulleyWheel);
+      const pulleyBar = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.10, 0.18), mats.polishedSteel);
+      circPulleyGroup.add(pulleyBar);
+      circPumpGroup.add(circPulleyGroup);
+
+      // Thermostat Housing (בית טרמוסטט) with transparent window & moving valve disc
+      const thermoGroup = new THREE.Group();
+      thermoGroup.position.set(1.55, 2.75, 0.72);
+
+      // Transparent housing cylinder
+      thermoGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.85, 24), mats.clearGlass));
+      // Top & bottom brass flanges
+      [-0.42, 0.42].forEach((ty) => {
+        const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.08, 20), mats.brass);
+        fl.position.y = ty;
+        thermoGroup.add(fl);
+      });
+      // Moving Brass Thermostat Valve Disc
+      thermostatDiscMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.09, 20), mats.brass);
+      thermostatDiscMesh.position.y = 0.08;
+      thermoGroup.add(thermostatDiscMesh);
+
+      scene.add(thermoGroup);
+
+      // -----------------------------------------------------------------------
+      // F. WET EXHAUST MIXING ELBOW & DRY EXHAUST STACK (FOR KEEL COOLING)
+      // -----------------------------------------------------------------------
+      wetExhaustGroup = new THREE.Group();
+      const exCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.2, 2.4, -1.4),
+        new THREE.Vector3(4.2, 2.65, -0.5),
+        new THREE.Vector3(5.6, 1.85, -0.2),
+        new THREE.Vector3(7.65, 1.05, -0.2)
+      ]);
+      wetExhaustGroup.add(new THREE.Mesh(new THREE.TubeGeometry(exCurve, 32, 0.34, 16, false), mats.exhaustDark));
+
+      // Thru-Hull Exhaust Flange on Right Wall
+      const exFlange = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.08, 10, 24), mats.polishedSteel);
+      exFlange.rotation.y = Math.PI / 2;
+      exFlange.position.set(7.80, 1.05, -0.2);
+      wetExhaustGroup.add(exFlange);
+      scene.add(wetExhaustGroup);
+
+      // Dry Exhaust Stack (shown only in Keel Cooling mode)
+      dryExhaustGroup = new THREE.Group();
+      const dryCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.2, 2.4, -1.4),
+        new THREE.Vector3(4.2, 3.2, -1.2),
+        new THREE.Vector3(4.5, 5.2, -1.2)
+      ]);
+      dryExhaustGroup.add(new THREE.Mesh(new THREE.TubeGeometry(dryCurve, 24, 0.28, 16, false), mats.exhaustDark));
+      dryExhaustGroup.visible = false;
+      scene.add(dryExhaustGroup);
+
+      // -----------------------------------------------------------------------
+      // G. KEEL COOLING EXTERNAL HULL COPPER PIPES (UNDER WATERLINE)
+      // -----------------------------------------------------------------------
+      keelCoolerGroup = new THREE.Group();
+      // 3 parallel external copper cooling passes mounted underneath hull at y = -1.18
+      [-0.85, 0.0, 0.85].forEach((kz) => {
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 6.2, 14), mats.copper);
+        pipe.rotation.z = Math.PI / 2;
+        pipe.position.set(-0.2, -1.18, kz);
+        keelCoolerGroup.add(pipe);
+      });
+      // Front & rear manifold headers joining the 3 copper pipes
+      [-3.3, 2.9].forEach((kx) => {
+        const header = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.9, 16), mats.brass);
+        header.rotation.x = Math.PI / 2;
+        header.position.set(kx, -1.18, 0);
+        keelCoolerGroup.add(header);
+      });
+      keelCoolerGroup.visible = false;
+      scene.add(keelCoolerGroup);
+
+      // -----------------------------------------------------------------------
+      // H. PIPING NETWORKS FOR THE 3 MODES
+      // -----------------------------------------------------------------------
+      // 1. INDIRECT (CLOSED) COOLING PIPES
+      indirectPipesGroup = new THREE.Group();
+      scene.add(indirectPipesGroup);
+
+      // Raw cold: Seacock -> Strainer -> Impeller -> Heat Exchanger Left Inlet
+      rawColdCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(-5.8, -0.1, 0.75),
+        new THREE.Vector3(-5.8, 0.55, 0.75),
+        new THREE.Vector3(-4.75, 0.55, 0.75)
+      ]));
+      rawColdCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(-3.65, 0.55, 0.75),
+        new THREE.Vector3(-3.0, 0.55, 1.35),
+        new THREE.Vector3(-2.85, 0.85, 1.65)
+      ]));
+      rawColdCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(-1.45, 0.85, 1.65),
+        new THREE.Vector3(-0.9, 2.3, 1.55),
+        new THREE.Vector3(-0.7, 3.75, 0.45),
+        new THREE.Vector3(0.0, 3.75, -0.45)
+      ]));
+
+      // Raw warm: Through Heat Exchanger tubes -> Wet Exhaust Mixing Elbow
+      rawWarmCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(0.1, 3.75, -0.45),
+        new THREE.Vector3(3.25, 3.75, -0.45)
+      ], 0.08, mats.pipeGlass));
+      rawWarmCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(3.35, 3.75, -0.45),
+        new THREE.Vector3(4.3, 3.55, -0.45),
+        new THREE.Vector3(4.5, 2.65, -0.45)
+      ]));
+
+      // Freshwater Hot: Engine Block -> Thermostat -> Heat Exchanger Shell
+      freshHotCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(1.55, 2.25, 0.45),
+        new THREE.Vector3(1.55, 2.45, 0.72)
+      ]));
+      freshHotCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(1.55, 3.18, 0.72),
+        new THREE.Vector3(1.95, 3.65, 0.35),
+        new THREE.Vector3(2.45, 3.75, -0.1)
+      ]));
+
+      // Freshwater Cooled: Heat Exchanger Bottom -> Circulation Pump -> Engine Block
+      freshCoolCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(0.55, 3.45, -0.1),
+        new THREE.Vector3(-0.45, 2.85, 0.55),
+        new THREE.Vector3(-0.45, 1.55, 0.78)
+      ]));
+      freshCoolCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(-0.45, 1.15, 0.55),
+        new THREE.Vector3(-0.45, 1.15, -0.2)
+      ]));
+
+      // Thermostat Bypass Pipe: Thermostat Bottom -> Circulation Pump
+      bypassCurves.push(addPipe(indirectPipesGroup, [
+        new THREE.Vector3(1.25, 2.65, 0.92),
+        new THREE.Vector3(0.45, 2.05, 1.05),
+        new THREE.Vector3(-0.2, 1.35, 0.92)
+      ], 0.085));
+
+      // 2. DIRECT RAW WATER COOLING PIPES
+      directPipesGroup = new THREE.Group();
+      directPipesGroup.visible = false;
+      scene.add(directPipesGroup);
+
+      directColdCurves.push(addPipe(directPipesGroup, [
+        new THREE.Vector3(-5.8, -0.1, 0.75),
+        new THREE.Vector3(-5.8, 0.55, 0.75),
+        new THREE.Vector3(-4.75, 0.55, 0.75)
+      ]));
+      directColdCurves.push(addPipe(directPipesGroup, [
+        new THREE.Vector3(-3.65, 0.55, 0.75),
+        new THREE.Vector3(-3.0, 0.55, 1.35),
+        new THREE.Vector3(-2.85, 0.85, 1.65)
+      ]));
+      directColdCurves.push(addPipe(directPipesGroup, [
+        new THREE.Vector3(-1.45, 0.85, 1.65),
+        new THREE.Vector3(-0.85, 1.25, 0.85),
+        new THREE.Vector3(-0.85, 1.25, -0.2)
+      ]));
+      directWarmCurves.push(addPipe(directPipesGroup, [
+        new THREE.Vector3(1.55, 2.25, 0.45),
+        new THREE.Vector3(1.55, 2.85, 0.72),
+        new THREE.Vector3(3.1, 3.1, 0.1),
+        new THREE.Vector3(4.45, 2.65, -0.45)
+      ]));
+
+      // 3. KEEL COOLING PIPES
+      keelPipesGroup = new THREE.Group();
+      keelPipesGroup.visible = false;
+      scene.add(keelPipesGroup);
+
+      keelHotCurves.push(addPipe(keelPipesGroup, [
+        new THREE.Vector3(1.55, 2.25, 0.45),
+        new THREE.Vector3(1.55, 3.15, 0.72),
+        new THREE.Vector3(2.9, 2.6, 0.5),
+        new THREE.Vector3(2.9, -1.18, 0.0)
+      ]));
+      keelHotCurves.push(addPipe(keelPipesGroup, [
+        new THREE.Vector3(2.9, -1.18, 0.0),
+        new THREE.Vector3(-0.2, -1.18, 0.0)
+      ], 0.08));
+      keelCoolCurves.push(addPipe(keelPipesGroup, [
+        new THREE.Vector3(-0.2, -1.18, 0.0),
+        new THREE.Vector3(-3.3, -1.18, 0.0)
+      ], 0.08));
+      keelCoolCurves.push(addPipe(keelPipesGroup, [
+        new THREE.Vector3(-3.3, -1.18, 0.0),
+        new THREE.Vector3(-3.3, 0.9, 0.78),
+        new THREE.Vector3(-0.45, 1.15, 0.78)
+      ]));
+
+      // -----------------------------------------------------------------------
+      // I. ANIMATED FLUID FLOW PARTICLES
+      // -----------------------------------------------------------------------
+      const pGeo = new THREE.SphereGeometry(0.085, 8, 8);
+
+      function spawnParticlesForCurves(curves, category, hexColor, countPerCurve = 10) {
+        curves.forEach((curve) => {
+          for (let i = 0; i < countPerCurve; i++) {
+            const mat = new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.92 });
+            const mesh = new THREE.Mesh(pGeo, mat);
+            scene.add(mesh);
+            particles.push({ mesh, mat, curve, category, t: i / countPerCurve });
+          }
+        });
+      }
+
+      spawnParticlesForCurves(rawColdCurves,    'ind_raw_cold',  0x2563eb, 11);
+      spawnParticlesForCurves(rawWarmCurves,    'ind_raw_warm',  0x38bdf8, 11);
+      spawnParticlesForCurves(freshHotCurves,   'ind_fresh_hot', 0xf97316, 10);
+      spawnParticlesForCurves(freshCoolCurves,  'ind_fresh_cool',0x22c55e, 10);
+      spawnParticlesForCurves(bypassCurves,     'ind_bypass',    0xf59e0b, 8);
+
+      spawnParticlesForCurves(directColdCurves, 'dir_cold',      0x2563eb, 11);
+      spawnParticlesForCurves(directWarmCurves, 'dir_warm',      0x38bdf8, 12);
+
+      spawnParticlesForCurves(keelHotCurves,    'keel_hot',      0xf97316, 12);
+      spawnParticlesForCurves(keelCoolCurves,   'keel_cool',     0x22c55e, 12);
+
+      // Exhaust Discharge Spray / Mist Particles at Hull Exhaust Port (7.85, 1.05, -0.2)
+      const sprayGeo = new THREE.SphereGeometry(0.14, 8, 8);
+      for (let i = 0; i < 36; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.8, depthWrite: false });
+        const mesh = new THREE.Mesh(sprayGeo, mat);
+        scene.add(mesh);
+        exhaustSprayParticles.push({
+          mesh, mat,
+          t: Math.random(),
+          vy: (Math.random() - 0.35) * 0.7,
+          vz: (Math.random() - 0.5) * 0.7,
+          isWater: i % 2 === 0
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // J. 3D PROJECTED BILINGUAL LABELS
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { id: 'lbl-seacock',  text: 'ברז ים / Seacock',                  cls: 'raw',   modes: ['indirect', 'direct'], pos: new THREE.Vector3(-5.8, -0.05, 1.2) },
+        { id: 'lbl-strainer', text: 'מסנן מי ים / Sea Strainer',         cls: 'raw',   modes: ['indirect', 'direct'], pos: new THREE.Vector3(-4.2, 1.55, 0.75) },
+        { id: 'lbl-impeller', text: 'משאבת אימפלר / Impeller Pump',      cls: 'raw',   modes: ['indirect', 'direct'], pos: new THREE.Vector3(-2.15, 2.05, 1.65) },
+        { id: 'lbl-hx',       text: 'מחליף חום / Heat Exchanger',        cls: 'fresh', modes: ['indirect'],           pos: new THREE.Vector3(1.65, 5.05, -0.45) },
+        { id: 'lbl-circ',     text: 'משאבת סחרור / Circulation Pump',    cls: 'fresh', modes: ['indirect', 'keel'],   pos: new THREE.Vector3(-0.45, 0.45, 1.35) },
+        { id: 'lbl-thermo',   text: 'טרמוסטט / Thermostat',              cls: 'hot',   modes: ['indirect', 'direct', 'keel'], pos: new THREE.Vector3(1.55, 3.45, 0.95) },
+        { id: 'lbl-engine',   text: 'בלוק מנוע / Engine Block',          cls: 'hot',   modes: ['indirect', 'direct', 'keel'], pos: new THREE.Vector3(0.3, 2.95, -0.65) },
+        { id: 'lbl-wet-ex',   text: 'ברך פליטה רטובה / Wet Exhaust',     cls: 'raw',   modes: ['indirect', 'direct'], pos: new THREE.Vector3(5.35, 2.65, -0.2) },
+        { id: 'lbl-keel',     text: 'צינורות קירור קוער / Keel Cooler',  cls: 'keel',  modes: ['keel'],               pos: new THREE.Vector3(-0.2, -1.75, 0.5) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.id = def.id;
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos, modes: def.modes });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE SIMULATION, KINEMATICS, TEMPERATURE & PARTICLES
+    // =========================================================================
+    const colHotRed = new THREE.Color(0xef4444);
+    const colNormalGreen = new THREE.Color(0x22c55e);
+    const colDirectBlue = new THREE.Color(0x38bdf8);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+
+      // 1. Target Operating Parameters based on System Mode & Fault Mode
+      let targetTemp = systemMode === 'direct' ? 58 : 82;
+      let targetRawFlow = systemMode === 'keel' ? 0 : 28;
+      let targetThermoOpen = 1.0;
+
+      if (faultMode === 'clogged_seacock' && systemMode !== 'keel') {
+        targetRawFlow = 0;
+        targetTemp = 112;
+      } else if (faultMode === 'broken_impeller' && systemMode !== 'keel') {
+        targetRawFlow = 2.5;
+        targetTemp = 109;
+      } else if (faultMode === 'stuck_thermostat') {
+        targetThermoOpen = 0.0;
+        targetTemp = 110;
+        // Raw water STILL flows normally out the exhaust!
+      }
+
+      // Smoothly interpolate telemetry
+      engineTemp = THREE.MathUtils.lerp(engineTemp, targetTemp, Math.min(1, deltaSec * 1.6));
+      rawFlowLpm = THREE.MathUtils.lerp(rawFlowLpm, targetRawFlow, Math.min(1, deltaSec * 3.0));
+      thermostatOpenAmt = THREE.MathUtils.lerp(thermostatOpenAmt, targetThermoOpen, Math.min(1, deltaSec * 4.0));
+
+      // 2. Rotate Impeller Hub & Flex Blades Passing Eccentric Cam
+      if (systemMode !== 'keel') {
+        impellerHubGroup.rotation.z -= dt * 4.5;
+        for (let i = 0; i < impellerBlades.length; i++) {
+          const b = impellerBlades[i];
+          // Break 3 blades visually in 'broken_impeller' mode
+          const isBroken = (faultMode === 'broken_impeller') && (i === 0 || i === 2 || i === 4);
+          b.mesh.visible = !isBroken;
+          if (!isBroken) {
+            // Flex blade slightly when passing top cam (world angle near +PI/2)
+            const worldAng = (b.baseAngle + impellerHubGroup.rotation.z) % (Math.PI * 2);
+            const nearTop = Math.max(0, Math.sin(worldAng));
+            b.mesh.scale.y = 1.0 - nearTop * 0.16;
+            b.mesh.rotation.z = -0.18 - nearTop * 0.25;
+          }
+        }
+      }
+
+      // 3. Rotate Circulation Pump Pulley
+      if (systemMode !== 'direct') {
+        circPulleyGroup.rotation.z -= dt * 6.5;
+      }
+
+      // 4. Move Thermostat Valve Disc (Up = Open to Heat Exchanger, Down = Closed / Bypass only)
+      thermostatDiscMesh.position.y = THREE.MathUtils.lerp(-0.18, 0.16, thermostatOpenAmt);
+
+      // 5. Thermal Glow on Engine Block & Cooling Jackets when Overheating (>95°C)
+      const heatFactor = THREE.MathUtils.clamp((engineTemp - 88) / 22, 0, 1);
+      engineBlockMat.emissive.copy(colHotRed);
+      engineBlockMat.emissiveIntensity = heatFactor * 0.9;
+
+      const baseJacketCol = systemMode === 'direct' ? colDirectBlue : colNormalGreen;
+      jacketMat.color.copy(baseJacketCol).lerp(colHotRed, heatFactor);
+      jacketMat.opacity = 0.30 + heatFactor * 0.35;
+
+      // 6. Animate All Fluid Flow Particles
+      const rawSpeed = (rawFlowLpm / 28) * 0.55;
+      const freshSpeed = 0.55;
+
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        let visible = false;
+        let speed = 0;
+
+        if (systemMode === 'indirect') {
+          if (p.category === 'ind_raw_cold' || p.category === 'ind_raw_warm') {
+            visible = rawFlowLpm > 0.4;
+            speed = rawSpeed;
+          } else if (p.category === 'ind_fresh_hot' || p.category === 'ind_fresh_cool') {
+            visible = thermostatOpenAmt > 0.2;
+            speed = freshSpeed * thermostatOpenAmt;
+          } else if (p.category === 'ind_bypass') {
+            visible = thermostatOpenAmt < 0.85;
+            speed = freshSpeed * (1.0 - thermostatOpenAmt * 0.6);
+          }
+        } else if (systemMode === 'direct') {
+          if (p.category === 'dir_cold' || p.category === 'dir_warm') {
+            visible = rawFlowLpm > 0.4 && (p.category === 'dir_cold' || thermostatOpenAmt > 0.2);
+            speed = rawSpeed;
+          }
+        } else if (systemMode === 'keel') {
+          if (p.category === 'keel_hot' || p.category === 'keel_cool') {
+            visible = thermostatOpenAmt > 0.2;
+            speed = freshSpeed * thermostatOpenAmt;
+          }
+        }
+
+        p.mesh.visible = visible;
+        if (visible) {
+          p.t = (p.t + dt * speed) % 1;
+          p.mesh.position.copy(p.curve.getPointAt(p.t));
+        }
+      }
+
+      // 7. Animate Wet Exhaust Water Spray & Mist (or Dry Exhaust Smoke)
+      const hasExhaustWater = (systemMode !== 'keel') && (rawFlowLpm > 8);
+      for (let i = 0; i < exhaustSprayParticles.length; i++) {
+        const sp = exhaustSprayParticles[i];
+        sp.t = (sp.t + dt * (hasExhaustWater ? 1.35 : 0.75)) % 1;
+
+        if (systemMode === 'keel') {
+          // Dry exhaust rising from top stack at (4.5, 5.2, -1.2)
+          sp.mesh.visible = !sp.isWater;
+          sp.mesh.position.set(4.5 + sp.vz * sp.t * 0.8, 5.25 + sp.t * 2.2, -1.2 + sp.vy * sp.t * 0.6);
+          sp.mat.color.setHex(0x94a3b8);
+          sp.mat.opacity = (1 - sp.t) * 0.5;
+        } else {
+          // Wet exhaust port at (7.85, 1.05, -0.2)
+          if (hasExhaustWater) {
+            sp.mesh.visible = true;
+            const x = 7.85 + sp.t * 2.8;
+            const y = 1.05 + sp.vy * sp.t * 0.45 - sp.t * sp.t * 1.45; // Water arc falling into sea
+            const z = -0.2 + sp.vz * sp.t * 0.65;
+            sp.mesh.position.set(x, y, z);
+            sp.mat.color.setHex(sp.isWater ? 0x38bdf8 : 0xe2e8f0);
+            sp.mat.opacity = (1 - sp.t) * 0.82;
+          } else {
+            // NO WATER! Only dark hot dry exhaust smoke puffing out!
+            sp.mesh.visible = !sp.isWater;
+            const x = 7.85 + sp.t * 2.2;
+            const y = 1.05 + sp.t * 0.9 + sp.vy * 0.2;
+            const z = -0.2 + sp.vz * sp.t * 0.6;
+            sp.mesh.position.set(x, y, z);
+            sp.mat.color.setHex(0x475569);
+            sp.mat.opacity = (1 - sp.t) * 0.75;
+          }
+        }
+      }
+
+      // 8. Update Telemetry HUD
+      updateTelemetryHUD(hasExhaustWater);
+
+      // 9. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          if (!item.modes.includes(systemMode)) {
+            item.el.style.opacity = '0';
+            continue;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+
+      // 10. Smooth Camera Preset Interpolation
+      if (camLerpActive) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLook, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.06) camLerpActive = false;
+      }
+    }
+
+    function updateTelemetryHUD(hasExhaustWater) {
+      const tempEl = document.getElementById('hud-temp');
+      const cardTemp = document.getElementById('card-temp');
+      const flowEl = document.getElementById('hud-flow');
+      const thermoEl = document.getElementById('hud-thermostat');
+      const exEl = document.getElementById('hud-exhaust');
+      const cardEx = document.getElementById('card-exhaust');
+
+      const tRound = Math.round(engineTemp);
+      tempEl.textContent = `${tRound}°C`;
+      if (tRound >= 98) {
+        tempEl.className = 'text-base font-extrabold text-red-400 tabular-nums';
+        cardTemp.className = 'bg-red-950/75 rounded-xl p-1.5 border border-red-500/80 transition-colors';
+      } else {
+        tempEl.className = 'text-base font-extrabold text-emerald-400 tabular-nums';
+        cardTemp.className = 'bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors';
+      }
+
+      flowEl.textContent = systemMode === 'keel' ? 'ללא (קוער)' : rawFlowLpm.toFixed(1);
+      flowEl.className = (systemMode !== 'keel' && rawFlowLpm < 10)
+        ? 'text-base font-extrabold text-red-400 tabular-nums'
+        : 'text-base font-extrabold text-sky-400 tabular-nums';
+
+      if (faultMode === 'stuck_thermostat') {
+        thermoEl.textContent = 'תפוס סגור!';
+        thermoEl.className = 'text-xs font-extrabold text-red-400 mt-0.5';
+      } else {
+        thermoEl.textContent = 'פתוח';
+        thermoEl.className = 'text-xs font-extrabold text-emerald-300 mt-0.5';
+      }
+
+      if (systemMode === 'keel') {
+        exEl.textContent = 'פליטה יבשה';
+        exEl.className = 'text-xs font-extrabold text-amber-300 mt-0.5';
+        cardEx.className = 'bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60';
+      } else if (hasExhaustWater) {
+        exEl.textContent = 'זרימה תקינה';
+        exEl.className = 'text-xs font-extrabold text-cyan-300 mt-0.5';
+        cardEx.className = 'bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60';
+      } else {
+        exEl.textContent = 'אין מים בפליטה!';
+        exEl.className = 'text-xs font-extrabold text-red-400 mt-0.5';
+        cardEx.className = 'bg-red-950/75 rounded-xl p-1.5 border border-red-500/80';
+      }
+    }
+
+    // =========================================================================
+    // 6. SYSTEM MODE & FAULT SIMULATOR HANDLERS
+    // =========================================================================
+    function setSystemMode(mode) {
+      systemMode = mode;
+
+      // Update System Mode buttons
+      document.querySelectorAll('.sys-btn').forEach((btn) => {
+        const active = btn.dataset.sys === mode;
+        btn.className = active
+          ? 'sys-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-cyan-500/25 border-cyan-400 text-white'
+          : 'sys-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+
+      // Toggle 3D Sub-assemblies cleanly
+      rawWaterGroup.visible = (mode !== 'keel');
+      heatExchangerGroup.visible = (mode === 'indirect');
+      circPumpGroup.visible = (mode !== 'direct');
+      wetExhaustGroup.visible = (mode !== 'keel');
+      dryExhaustGroup.visible = (mode === 'keel');
+      keelCoolerGroup.visible = (mode === 'keel');
+
+      indirectPipesGroup.visible = (mode === 'indirect');
+      directPipesGroup.visible = (mode === 'direct');
+      keelPipesGroup.visible = (mode === 'keel');
+
+      const noteEl = document.getElementById('system-note');
+      if (mode === 'indirect') {
+        noteEl.textContent = 'קירור סגור (מחליף חום): מי הים עוברים בתוך צינורות הנחושת ומקררים את המים המתוקים מבלי להתערבב עמם. מאפשר טמפ\' עבודה יעילה (~82°C) ומונע קורוזיה ואבנית בבלוק.';
+      } else if (mode === 'direct') {
+        noteEl.textContent = 'קירור ישיר (מי ים): מי הים זורמים ישירות בתוך מעברי הבלוק. טמפ\' העבודה מוגבלת ל-~58°C כדי למנוע התגבשות מלח ואבנית בתוך המנוע!';
+      } else {
+        noteEl.textContent = 'קירור קוער (Keel Cooling): מעגל מים מתוקים סגור הזורם בצינורות נחושת חיצוניים מתחת לקו המים. אין ברז ים, אין אימפלר ואין סכנת סתימה משקיות בים!';
+        if (faultMode === 'clogged_seacock' || faultMode === 'broken_impeller') {
+          setFaultMode('normal');
+        }
+      }
+    }
+
+    function setFaultMode(mode) {
+      // If user picks raw-water fault while in Keel mode, switch back to Indirect automatically
+      if (systemMode === 'keel' && (mode === 'clogged_seacock' || mode === 'broken_impeller')) {
+        setSystemMode('indirect');
+      }
+
+      faultMode = mode;
+
+      // Update Fault Buttons
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      // Toggle 3D Fault Visuals
+      plasticBagMesh.visible = (mode === 'clogged_seacock');
+      brokenVanePiecesGroup.visible = (mode === 'broken_impeller');
+
+      // Update Alert Banner
+      const banner = document.getElementById('fault-banner');
+      const icon = document.getElementById('banner-icon');
+      const title = document.getElementById('banner-title');
+      const desc = document.getElementById('banner-desc');
+
+      if (mode === 'normal') {
+        banner.classList.add('hidden');
+      } else if (mode === 'clogged_seacock') {
+        icon.textContent = '🛍️';
+        title.textContent = 'התראת התחממות: סתימה בברז ים / מסנן מי ים!';
+        desc.textContent = 'שקית ניילון חסמה את יניקת מי הים — אין מים בפליטה והמנוע רותח (>105°C). פעולת סקיפר: כבה מנוע מיד, סגור ברז ים, נקה את סל המסנן ובדוק שאיבת מים.';
+        banner.classList.remove('hidden');
+      } else if (mode === 'broken_impeller') {
+        icon.textContent = '⚙️';
+        title.textContent = 'תקלה: אימפלר שבור (3 כנפיים גומי נקרעו)!';
+        desc.textContent = 'הספיקה צנחה והפליטה התייבשה. פעולת סקיפר: דומם מנוע, סגור ברז ים, החלף לאימפלר רזרבי וחובה לחפש ולהוציא את שברי הכנפיים מכניסת מחליף החום כדי שלא יסתמו אותו!';
+        banner.classList.remove('hidden');
+      } else if (mode === 'stuck_thermostat') {
+        icon.textContent = '🌡️';
+        title.textContent = 'מלכודת מבחן: טרמוסטט תפוס סגור!';
+        desc.textContent = 'שים לב! מי הים עדיין יוצאים תקין מהפליטה, אך המנוע מתחמם (>105°C) כי המים המתוקים כלואים במעקף (Bypass) ואינם מגיעים למחליף החום!';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function setCameraPreset(pos, look) {
+      camTargetPos.set(...pos);
+      camTargetLook.set(...look);
+      camLerpActive = true;
+    }
+
+    function initControlsUI() {
+      document.querySelectorAll('.sys-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setSystemMode(btn.dataset.sys));
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+
+      document.getElementById('btn-fix-fault').addEventListener('click', () => setFaultMode('normal'));
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(2)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        engineBlockMat.opacity = showCutaway ? 0.34 : 0.92;
+        hxShellMat.opacity = showCutaway ? 0.22 : 0.88;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      // Camera Presets
+      document.getElementById('btn-cam-overview').addEventListener('click', () => setCameraPreset([0.4, 5.2, 15.2], [0.5, 1.5, 0]));
+      document.getElementById('btn-cam-impeller').addEventListener('click', () => setCameraPreset([-2.15, 1.0, 5.1], [-2.15, 0.85, 1.65]));
+      document.getElementById('btn-cam-hx').addEventListener('click', () => setCameraPreset([1.65, 4.3, 4.8], [1.65, 3.75, -0.45]));
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildCoolingModel();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

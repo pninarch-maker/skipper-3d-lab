@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #8: מערכת השימון במנוע ימי (Lubrication System)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #15273e 0%, #0b1422 65%, #050911 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Glassmorphism */
+    .glass-panel {
+      background: rgba(13, 23, 38, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #22d3ee;
+      border: 2px solid #ecfeff;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 20, 34, 0.90);
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22d3ee;
+      flex-shrink: 0;
+    }
+
+    .part-label.oil::before    { background: #f59e0b; }
+    .part-label.warn::before   { background: #ef4444; }
+    .part-label.yellow::before { background: #facc15; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50%      { box-shadow: 0 0 20px 5px rgba(239, 68, 68, 0.78); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.1s infinite;
+    }
+
+    @keyframes lampBlink {
+      0%, 100% { opacity: 1; box-shadow: 0 0 14px #ef4444; }
+      50%      { opacity: 0.35; box-shadow: 0 0 3px #ef4444; }
+    }
+    .lamp-blink {
+      animation: lampBlink 0.75s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Header -->
+  <header class="glass-panel fixed top-3 left-3 z-20 rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 max-w-md">
+    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-300 text-lg shrink-0">🛢️</span>
+    <div>
+      <h1 class="text-xs sm:text-sm md:text-base font-extrabold text-white leading-tight">
+        מודול #8: מערכת השימון במנוע ימי (Lubrication System)
+      </h1>
+      <p class="text-[10.5px] text-cyan-300/90 font-medium">משאבת גלגלי שיניים • מסנן ומעקף • בדיקת מדיד שמן</p>
+    </div>
+  </header>
+
+  <!-- Urgent Fault Alert Banner (Top Center) -->
+  <div id="fault-banner" class="hidden fixed top-16 sm:top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/92 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none">🚨</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/90 mt-0.5 leading-snug"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Magnified Dipstick Inspection Card (Left Side, slides in when Dipstick is pulled) -->
+  <aside id="dipstick-modal" class="hidden glass-panel fixed top-20 left-3 z-25 w-64 sm:w-72 rounded-2xl p-3.5 border-amber-400/50 transition-all duration-300">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-2 mb-2.5">
+      <div class="flex items-center gap-1.5">
+        <span class="text-yellow-400 text-sm">🔍</span>
+        <h2 class="text-xs font-extrabold text-yellow-200">בדיקת מדיד שמן (Dipstick Inspection)</h2>
+      </div>
+      <button id="btn-close-dipstick" class="text-xs text-slate-400 hover:text-white cursor-pointer px-1">✕</button>
+    </div>
+
+    <!-- Visual Magnified Metal Dipstick Blade -->
+    <div class="flex items-center gap-3.5">
+      <!-- Vertical Dipstick Graphic -->
+      <div class="relative w-12 h-44 bg-slate-900/90 rounded-xl border border-slate-700 flex justify-center py-2 shrink-0 overflow-hidden">
+        <!-- Steel Blade -->
+        <div class="relative w-4 h-full bg-gradient-to-r from-slate-400 via-slate-200 to-slate-400 rounded-b-md shadow-inner overflow-hidden">
+          <!-- Oil Coating on Blade -->
+          <div id="dipstick-oil-coat" class="absolute bottom-0 left-0 right-0 transition-all duration-500" style="height: 55%; background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);"></div>
+
+          <!-- MAX Line -->
+          <div class="absolute left-0 right-0 border-t-2 border-slate-950" style="bottom: 66%;"></div>
+          <!-- MIN Line -->
+          <div class="absolute left-0 right-0 border-t-2 border-slate-950" style="bottom: 26%;"></div>
+        </div>
+
+        <!-- MAX / MIN Labels -->
+        <span class="absolute right-0.5 text-[8px] font-extrabold text-emerald-300" style="bottom: 64%;">MAX</span>
+        <span class="absolute right-0.5 text-[8px] font-extrabold text-red-300" style="bottom: 24%;">MIN</span>
+      </div>
+
+      <!-- Diagnostic Readout -->
+      <div class="flex-1 space-y-1.5 text-[11px]">
+        <div>
+          <span class="text-slate-400 block text-[10px]">מפלס שמן:</span>
+          <span id="dip-level-text" class="font-bold text-emerald-300">תקין (בין MIN ל-MAX)</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">צבע ומרקם:</span>
+          <span id="dip-color-text" class="font-bold text-amber-300">ענבר-זהוב צלול ושמנוני</span>
+        </div>
+        <div class="pt-1 border-t border-slate-700/50">
+          <span class="text-slate-400 block text-[10px]">אבחנה לסקיפר:</span>
+          <p id="dip-diag-text" class="text-slate-200 leading-snug mt-0.5">
+            מערכת השימון תקינה ומוכנה להפלגה.
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Control Panel (Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400 text-base">⚙️</span>
+        <span class="text-sm font-bold text-white">לוח בקרה וסימולטור תקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Dipstick Action Button -->
+      <button id="btn-dipstick" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-yellow-500/20 transition cursor-pointer">
+        <span>🔍</span>
+        <span id="dipstick-btn-text">שלוף מדיד שמן (Dipstick)</span>
+      </button>
+
+      <!-- Play/Pause & Reset Camera -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <button id="btn-play-pause" class="py-1.5 px-2.5 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+          ⏸ השהה
+        </button>
+        <button id="btn-reset-cam" class="py-1.5 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+          🎥 איפוס מצלמה
+        </button>
+      </div>
+
+      <!-- Engine RPM Slider (800 - 2800 RPM) -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11.5px] mb-1">
+            <span class="text-slate-300 font-medium">סל"ד מנוע (Engine RPM)</span>
+            <span id="rpm-display" class="text-amber-300 font-extrabold tabular-nums" dir="ltr">2,000 RPM</span>
+          </div>
+          <input id="rpm-slider" type="range" min="800" max="2800" step="100" value="2000" />
+          <div class="flex justify-between text-[9.5px] text-slate-400 mt-0.5">
+            <span>סרק (800)</span>
+            <span>שיוט (2800)</span>
+          </div>
+        </div>
+
+        <div class="pt-1.5 border-t border-slate-700/50">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300 font-medium">מהירות סימולציה</span>
+            <span id="speed-display" class="text-cyan-300 font-bold tabular-nums" dir="ltr">1.00x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.05" max="2.0" step="0.05" value="1.0" />
+        </div>
+      </div>
+
+      <!-- View Toggles -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="flex items-center justify-between bg-slate-900/55 px-2.5 py-1.5 rounded-xl border border-slate-700/50 cursor-pointer">
+          <span class="text-[11px] text-slate-200 font-medium">חתך שקוף</span>
+          <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/55 px-2.5 py-1.5 rounded-xl border border-slate-700/50 cursor-pointer">
+          <span class="text-[11px] text-slate-200 font-medium">תוויות חלקים</span>
+          <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Fault Simulator Buttons (5 Modes) -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🔧 תקלות למבחן הסקיפרים:</div>
+        <div class="space-y-1.5" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. מצב תקין (Normal)
+          </button>
+          <button data-fault="low_oil" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            2. חוסר שמן / נפילת לחץ (Low Pressure)
+          </button>
+          <button data-fault="water_oil" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-300/60">
+            3. חדירת מים לשמן – "טחינה" (Water in Oil)
+          </button>
+          <button data-fault="fuel_oil" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-yellow-400/60">
+            4. חדירת סולר לשמן (Diesel in Oil)
+          </button>
+          <button data-fault="clogged_filter" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-orange-400/60">
+            5. מסנן שמן סתום (Clogged Filter / Bypass)
+          </button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Live Dashboard Telemetry Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-6xl rounded-2xl px-3.5 py-2.5">
+    <div class="grid grid-cols-2 md:grid-cols-12 gap-2 items-center">
+      <!-- Oil Pressure Gauge (Bar & PSI) -->
+      <div id="card-pressure" class="md:col-span-3 rounded-xl px-3 py-1.5 border bg-slate-900/75 border-emerald-500/50 transition-colors">
+        <div class="flex items-center justify-between text-[10px] text-slate-400">
+          <span>לחץ שמן (Oil Pressure)</span>
+          <span id="pressure-psi" class="font-bold text-slate-300 tabular-nums" dir="ltr">55 PSI</span>
+        </div>
+        <div class="flex items-center justify-between mt-0.5">
+          <span id="pressure-bar" class="text-base sm:text-lg font-extrabold text-emerald-300 tabular-nums" dir="ltr">3.8 Bar</span>
+          <!-- Mini Pressure Bar -->
+          <div class="w-20 h-2 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+            <div id="pressure-fill" class="h-full bg-emerald-400 transition-all duration-200" style="width: 76%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Oil Temp & Warning Lamp -->
+      <div class="md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-slate-900/75 border-slate-700/60 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] text-slate-400">טמפ' שמן</div>
+          <div id="oil-temp" class="text-sm sm:text-base font-extrabold text-amber-300 tabular-nums" dir="ltr">88°C</div>
+        </div>
+        <div class="flex flex-col items-center">
+          <div id="warning-lamp" class="w-4 h-4 rounded-full bg-red-950 border border-red-800 transition-all"></div>
+          <span class="text-[9px] text-slate-400 mt-0.5">נורת לחץ</span>
+        </div>
+      </div>
+
+      <!-- Oil Level Status -->
+      <div class="md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-slate-900/75 border-slate-700/60 text-center">
+        <div class="text-[10px] text-slate-400">מפלס שמן (Sump)</div>
+        <div id="oil-level-status" class="text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5">תקין</div>
+      </div>
+
+      <!-- Dynamic Skipper Exam Tip -->
+      <div class="col-span-2 md:col-span-5 rounded-xl px-3 py-1.5 border bg-slate-900/75 border-cyan-500/35">
+        <div class="text-[10px] font-extrabold text-cyan-300">📘 דגש לסקיפר במבחן:</div>
+        <div id="exam-tip-text" class="text-[11px] text-slate-200 leading-snug mt-0.5">
+          במצב תקין משאבת גלגלי השיניים שואבת שמן מהאגן דרך המסננת, דוחסת אותו דרך המסנן לתעלה הראשית, ומסככת את מיסבי גל הארכובה וגל הזיזים בלחץ 3–4.5 Bar.
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let engineRPM = 2000;
+    let showCutaway = true;
+    let showLabels = true;
+    let faultMode = 'normal';          // 'normal' | 'low_oil' | 'water_oil' | 'fuel_oil' | 'clogged_filter'
+    let dipstickPulled = false;
+    let dipstickAnimT = 0;             // 0 = inserted, 1 = pulled out
+
+    let crankAngle = 0;
+
+    // Three.js core objects
+    let scene, camera, renderer, controls;
+    let blockShellGroup, sumpOilMesh, sumpOilMat;
+    let pumpGear1, pumpGear2, reliefPlungerMesh;
+    let filterPaperMesh, filterSludgeMesh, bypassValvePlunger;
+    let crankshaftGroup, camshaftGroup;
+    const pistons = [];
+    let dipstickGroup;
+
+    // Curves for fluid particle paths
+    let curvePickup, curveToFilter, curveFilterNormal, curveFilterBypass, curveMainGallery;
+    let branchCrankCurves = [], branchCamCurve, drainCurves = [];
+
+    // Particle pools
+    const oilParticles = [];
+    const drainParticles = [];
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1422, 0.013);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 130);
+      camera.position.set(1.2, 4.2, 13.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.2, 1.8, 0.2);
+      controls.minDistance = 5.0;
+      controls.maxDistance = 26;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      // Bright, Well-Balanced 3D Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.92));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.55));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 16, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 0.45);
+      rimLight.position.set(4, 5, -12);
+      scene.add(rimLight);
+
+      // Subtle engineering grid floor
+      const grid = new THREE.GridHelper(30, 30, 0x1e3a5f, 0x0f1c2e);
+      grid.position.y = -2.0;
+      scene.add(grid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS & HELPERS
+    // =========================================================================
+    const mats = {
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 }),
+      polishedSteel: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 }),
+      forgedSteel: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.84, roughness: 0.32 }),
+      pistonAlloy: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.78, roughness: 0.24 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.22 }),
+      yellowHandle: new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.2, roughness: 0.4 }),
+      filterPaper: new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.82 }),
+      filterSludge: new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95, transparent: true, opacity: 0 }),
+      redSensor: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.4 }),
+      sumpGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x94a3b8, transparent: true, opacity: 0.22, roughness: 0.15, metalness: 0.15,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      blockTranslucent: new THREE.MeshPhysicalMaterial({
+        color: 0x0f4c75, transparent: true, opacity: 0.20, roughness: 0.25, metalness: 0.3,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      blockSolid: new THREE.MeshStandardMaterial({
+        color: 0x0f4c75, transparent: true, opacity: 0.78, roughness: 0.45, metalness: 0.45, side: THREE.DoubleSide
+      }),
+      galleryGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.26, roughness: 0.15, side: THREE.DoubleSide, depthWrite: false
+      }),
+      filterShell: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.32, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false
+      })
+    };
+
+    sumpOilMat = new THREE.MeshPhysicalMaterial({
+      color: 0xf59e0b, transparent: true, opacity: 0.78, roughness: 0.15, metalness: 0.05
+    });
+
+    // Helper: Build a visible toothed gear
+    function createToothedGear(radius, teeth, depth, mat) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, depth, 24), mat);
+      body.rotation.x = Math.PI / 2;
+      g.add(body);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.35, radius * 0.35, depth + 0.08, 16), mats.polishedSteel);
+      hub.rotation.x = Math.PI / 2;
+      g.add(hub);
+
+      const toothGeo = new THREE.BoxGeometry(0.11, 0.16, depth * 0.94);
+      for (let i = 0; i < teeth; i++) {
+        const a = (i / teeth) * Math.PI * 2;
+        const t = new THREE.Mesh(toothGeo, mats.polishedSteel);
+        t.position.set(Math.cos(a) * (radius + 0.05), Math.sin(a) * (radius + 0.05), 0);
+        t.rotation.z = a + Math.PI / 2;
+        g.add(t);
+      }
+      return g;
+    }
+
+    // Helper: Build a small helical coil spring
+    function createCoilSpring(radius, height, turns) {
+      const pts = [];
+      const segs = turns * 12;
+      for (let i = 0; i <= segs; i++) {
+        const u = i / segs;
+        const a = u * turns * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * radius, u * height, Math.sin(a) * radius));
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      return new THREE.Mesh(new THREE.TubeGeometry(curve, segs, 0.025, 6, false), mats.polishedSteel);
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D ENGINE LUBRICATION SYSTEM
+    // =========================================================================
+    function buildLubricationModel() {
+      // -----------------------------------------------------------------------
+      // A. OIL SUMP / PAN (אגן שמן) & DYNAMIC OIL VOLUME
+      // -----------------------------------------------------------------------
+      const sumpShell = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.35, 2.7), mats.sumpGlass);
+      sumpShell.position.set(0, -1.25, 0);
+      scene.add(sumpShell);
+
+      const sumpEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5.6, 1.35, 2.7)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      );
+      sumpEdges.position.set(0, -1.25, 0);
+      scene.add(sumpEdges);
+
+      // Dynamic 3D Oil Volume inside Sump (anchored at bottom y = -1.90)
+      const oilGeo = new THREE.BoxGeometry(5.46, 1.0, 2.56);
+      oilGeo.translate(0, 0.5, 0); // Pivot at bottom face
+      sumpOilMesh = new THREE.Mesh(oilGeo, sumpOilMat);
+      sumpOilMesh.position.set(0, -1.90, 0);
+      sumpOilMesh.scale.y = 0.72; // Normal level
+      scene.add(sumpOilMesh);
+
+      // -----------------------------------------------------------------------
+      // B. OIL PICKUP TUBE & STRAINER (צינור יניקה ומסננת גסה)
+      // -----------------------------------------------------------------------
+      const strainerPos = new THREE.Vector3(-2.1, -1.42, 0.45);
+      const strainerBell = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 0.28, 20), mats.steel);
+      strainerBell.position.copy(strainerPos);
+      scene.add(strainerBell);
+
+      const strainerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.41, 0.06, 20), mats.polishedSteel);
+      strainerMesh.position.set(strainerPos.x, strainerPos.y - 0.14, strainerPos.z);
+      scene.add(strainerMesh);
+
+      curvePickup = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.1, -1.35, 0.45),
+        new THREE.Vector3(-2.45, -0.75, 0.85),
+        new THREE.Vector3(-2.55, 0.25, 1.15)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curvePickup, 22, 0.10, 10, false), mats.galleryGlass));
+
+      // -----------------------------------------------------------------------
+      // C. GEAR-TYPE OIL PUMP (משאבת שמן גלגלי שיניים) + RELIEF VALVE
+      // -----------------------------------------------------------------------
+      const pumpPos = new THREE.Vector3(-2.55, 0.45, 1.15);
+      const pumpGroup = new THREE.Group();
+      pumpGroup.position.copy(pumpPos);
+
+      // Transparent Figure-8 Cutaway Housing
+      const pCaseGeo = new THREE.CylinderGeometry(0.54, 0.54, 0.46, 24, 1, true);
+      pCaseGeo.rotateX(Math.PI / 2);
+      const pCaseL = new THREE.Mesh(pCaseGeo, mats.sumpGlass);
+      pCaseL.position.x = -0.36;
+      const pCaseR = new THREE.Mesh(pCaseGeo, mats.sumpGlass);
+      pCaseR.position.x = 0.36;
+      pumpGroup.add(pCaseL, pCaseR);
+
+      // Two Interlocking Counter-Rotating Toothed Gears
+      pumpGear1 = createToothedGear(0.36, 10, 0.34, mats.forgedSteel);
+      pumpGear1.position.x = -0.36;
+      pumpGroup.add(pumpGear1);
+
+      pumpGear2 = createToothedGear(0.36, 10, 0.34, mats.steel);
+      pumpGear2.position.x = 0.36;
+      pumpGear2.rotation.z = Math.PI / 10; // Meshed teeth phase
+      pumpGroup.add(pumpGear2);
+
+      scene.add(pumpGroup);
+
+      // Pressure Relief Valve (שסתום פריקת לחץ) next to pump
+      const reliefGroup = new THREE.Group();
+      reliefGroup.position.set(-1.55, 0.45, 1.15);
+      const rvBody = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.78, 16, 1, true), mats.sumpGlass);
+      reliefGroup.add(rvBody);
+      const rvSpring = createCoilSpring(0.13, 0.42, 5);
+      rvSpring.position.y = -0.32;
+      reliefGroup.add(rvSpring);
+      reliefPlungerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 14), mats.brass);
+      reliefPlungerMesh.position.y = 0.15;
+      reliefGroup.add(reliefPlungerMesh);
+      scene.add(reliefGroup);
+
+      // -----------------------------------------------------------------------
+      // D. SPIN-ON OIL FILTER (מסנן שמן) + BYPASS VALVE (שסתום מעקף)
+      // -----------------------------------------------------------------------
+      const filterPos = new THREE.Vector3(-2.65, 2.25, 1.25);
+      const filterGroup = new THREE.Group();
+      filterGroup.position.copy(filterPos);
+
+      // Outer Cutaway Filter Canister
+      const fShell = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 1.45, 28, 1, true), mats.filterShell);
+      filterGroup.add(fShell);
+      const fTop = new THREE.Mesh(new THREE.CylinderGeometry(0.64, 0.64, 0.16, 28), mats.steel);
+      fTop.position.y = 0.74;
+      filterGroup.add(fTop);
+
+      // Yellow Pleated Filter Paper Element inside
+      filterPaperMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.22, 24), mats.filterPaper);
+      filterGroup.add(filterPaperMesh);
+
+      // Dark Sludge Overlay (visible when Clogged)
+      filterSludgeMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.24, 24), mats.filterSludge);
+      filterGroup.add(filterSludgeMesh);
+
+      // Spring-loaded Bypass Valve at top-right of Filter
+      const bpHousing = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.65, 16, 1, true), mats.sumpGlass);
+      bpHousing.position.set(0.68, 0.35, 0);
+      filterGroup.add(bpHousing);
+      const bpSpring = createCoilSpring(0.11, 0.35, 4);
+      bpSpring.position.set(0.68, 0.05, 0);
+      filterGroup.add(bpSpring);
+      bypassValvePlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.16, 14), mats.redSensor);
+      bypassValvePlunger.position.set(0.68, 0.45, 0);
+      filterGroup.add(bypassValvePlunger);
+
+      scene.add(filterGroup);
+
+      // Pipe: Oil Pump -> Oil Filter
+      curveToFilter = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.55, 0.95, 1.15),
+        new THREE.Vector3(-2.65, 1.35, 1.25),
+        new THREE.Vector3(-2.65, 1.65, 1.25)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curveToFilter, 14, 0.09, 10, false), mats.galleryGlass));
+
+      // Normal path through filter -> Main Gallery
+      curveFilterNormal = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.65, 1.65, 1.25),
+        new THREE.Vector3(-2.65, 2.25, 1.25),
+        new THREE.Vector3(-2.65, 2.95, 1.25),
+        new THREE.Vector3(-1.85, 2.55, 0.95)
+      ]);
+
+      // Bypass path around clogged filter -> Main Gallery
+      curveFilterBypass = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-2.65, 1.65, 1.25),
+        new THREE.Vector3(-1.97, 2.15, 1.25),
+        new THREE.Vector3(-1.97, 2.75, 1.25),
+        new THREE.Vector3(-1.85, 2.55, 0.95)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curveFilterBypass, 16, 0.075, 8, false), mats.galleryGlass));
+
+      // -----------------------------------------------------------------------
+      // E. MAIN OIL GALLERY, SENSOR & BRANCHING DRILLINGS
+      // -----------------------------------------------------------------------
+      curveMainGallery = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.85, 2.55, 0.95),
+        new THREE.Vector3(0.0, 2.55, 0.95),
+        new THREE.Vector3(2.25, 2.55, 0.95)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curveMainGallery, 24, 0.11, 12, false), mats.galleryGlass));
+
+      // Oil Pressure Sender / Sensor (יוניט לחץ שמן) on right end of Main Gallery
+      const sensorGroup = new THREE.Group();
+      sensorGroup.position.set(2.45, 2.55, 0.95);
+      const sHex = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.25, 6), mats.brass);
+      sHex.rotation.z = Math.PI / 2;
+      sensorGroup.add(sHex);
+      const sCap = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.35, 16), mats.redSensor);
+      sCap.rotation.z = Math.PI / 2;
+      sCap.position.x = 0.26;
+      sensorGroup.add(sCap);
+      scene.add(sensorGroup);
+
+      // -----------------------------------------------------------------------
+      // F. 3-CYLINDER CRANKSHAFT, PISTONS & UPPER CAMSHAFT / VALVETRAIN
+      // -----------------------------------------------------------------------
+      crankshaftGroup = new THREE.Group();
+      crankshaftGroup.position.set(0, 0.35, 0);
+
+      const mainShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.8, 20), mats.polishedSteel);
+      mainShaft.rotation.z = Math.PI / 2;
+      crankshaftGroup.add(mainShaft);
+
+      const cylX = [-1.45, 0, 1.45];
+      const cylPhases = [0, (2 * Math.PI) / 3, (4 * Math.PI) / 3];
+
+      cylX.forEach((xPos, idx) => {
+        // Crank throw
+        const throwG = new THREE.Group();
+        throwG.position.x = xPos;
+        throwG.rotation.x = cylPhases[idx];
+
+        const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.55, 16), mats.polishedSteel);
+        pin.rotation.z = Math.PI / 2;
+        pin.position.y = 0.55;
+        throwG.add(pin);
+
+        [-0.32, 0.32].forEach((ox) => {
+          const web = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.95, 0.42), mats.forgedSteel);
+          web.position.set(ox, 0.15, 0);
+          throwG.add(web);
+        });
+        crankshaftGroup.add(throwG);
+
+        // Piston & Connecting Rod
+        const pGroup = new THREE.Group();
+        pGroup.position.x = xPos;
+        const pBody = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.72, 24), mats.pistonAlloy);
+        pGroup.add(pBody);
+        scene.add(pGroup);
+
+        const rGroup = new THREE.Group();
+        rGroup.position.x = xPos;
+        rGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.85, 0.16), mats.steel));
+        scene.add(rGroup);
+
+        pistons.push({ pGroup, rGroup, phase: cylPhases[idx] });
+
+        // Branch drilling from Main Gallery down to Crankshaft Main Journal
+        const bCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(xPos, 2.55, 0.95),
+          new THREE.Vector3(xPos, 1.45, 0.48),
+          new THREE.Vector3(xPos, 0.35, 0)
+        ]);
+        branchCrankCurves.push(bCurve);
+        scene.add(new THREE.Mesh(new THREE.TubeGeometry(bCurve, 12, 0.055, 8, false), mats.galleryGlass));
+      });
+      scene.add(crankshaftGroup);
+
+      // Upper Camshaft & Rocker Arms (גל זיזים ונדנדים) at y = 4.35
+      camshaftGroup = new THREE.Group();
+      camshaftGroup.position.set(0, 4.35, 0);
+      const camBar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 4.4, 16), mats.polishedSteel);
+      camBar.rotation.z = Math.PI / 2;
+      camshaftGroup.add(camBar);
+
+      cylX.forEach((xPos) => {
+        const lobe = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.22, 16), mats.forgedSteel);
+        lobe.rotation.z = Math.PI / 2;
+        lobe.position.set(xPos, 0.08, 0);
+        camshaftGroup.add(lobe);
+      });
+      scene.add(camshaftGroup);
+
+      // Vertical Oil Riser from Main Gallery -> Upper Valve Train
+      branchCamCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(1.45, 2.55, 0.95),
+        new THREE.Vector3(1.85, 3.65, 0.55),
+        new THREE.Vector3(1.45, 4.35, 0),
+        new THREE.Vector3(-1.45, 4.35, 0)
+      ]);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(branchCamCurve, 24, 0.065, 8, false), mats.galleryGlass));
+
+      // Gravity Oil Drain Paths from Valve Train back to Sump
+      [-1.45, 0, 1.45].forEach((xPos) => {
+        drainCurves.push(new THREE.CatmullRomCurve3([
+          new THREE.Vector3(xPos, 4.25, -0.35),
+          new THREE.Vector3(xPos, 1.8, -0.65),
+          new THREE.Vector3(xPos, -1.1, -0.45)
+        ]));
+      });
+
+      // -----------------------------------------------------------------------
+      // G. TRANSLUCENT ENGINE BLOCK CUTAWAY SHELL
+      // -----------------------------------------------------------------------
+      blockShellGroup = new THREE.Group();
+      const blockBox = new THREE.Mesh(new THREE.BoxGeometry(5.1, 4.95, 2.35), mats.blockTranslucent);
+      blockBox.position.set(0, 2.05, 0);
+      blockShellGroup.add(blockBox);
+      scene.add(blockShellGroup);
+
+      // -----------------------------------------------------------------------
+      // H. INTERACTIVE DIPSTICK & GUIDE TUBE (מדיד שמן) on Right (+X)
+      // -----------------------------------------------------------------------
+      const guideTube = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 12), mats.steel);
+      guideTube.position.set(2.55, 0.45, -0.35);
+      guideTube.rotation.z = -0.18;
+      scene.add(guideTube);
+
+      dipstickGroup = new THREE.Group();
+      dipstickGroup.position.set(2.85, 2.25, -0.35);
+      dipstickGroup.rotation.z = -0.18;
+
+      // Yellow Pull Ring Handle
+      const ringHandle = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 10, 24), mats.yellowHandle);
+      ringHandle.position.y = 0.35;
+      dipstickGroup.add(ringHandle);
+
+      // Steel Dipstick Blade extending down into sump
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.85, 0.02), mats.polishedSteel);
+      blade.position.y = -1.85;
+      dipstickGroup.add(blade);
+      scene.add(dipstickGroup);
+
+      // -----------------------------------------------------------------------
+      // I. ANIMATED FLUID FLOW PARTICLES
+      // -----------------------------------------------------------------------
+      const pGeo = new THREE.SphereGeometry(0.085, 8, 8);
+      const pathList = [
+        { name: 'pickup', curve: curvePickup, count: 14 },
+        { name: 'toFilter', curve: curveToFilter, count: 8 },
+        { name: 'filter', curve: curveFilterNormal, count: 16 },
+        { name: 'gallery', curve: curveMainGallery, count: 20 },
+        { name: 'cam', curve: branchCamCurve, count: 18 }
+      ];
+      branchCrankCurves.forEach((c, i) => pathList.push({ name: `crank${i}`, curve: c, count: 8 }));
+
+      pathList.forEach((seg) => {
+        for (let i = 0; i < seg.count; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.92 });
+          const mesh = new THREE.Mesh(pGeo, mat);
+          scene.add(mesh);
+          oilParticles.push({ mesh, mat, segName: seg.name, curve: seg.curve, t: i / seg.count });
+        }
+      });
+
+      // Gravity Return Drip Particles
+      const dripGeo = new THREE.SphereGeometry(0.065, 8, 8);
+      drainCurves.forEach((c) => {
+        for (let i = 0; i < 8; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.72 });
+          const mesh = new THREE.Mesh(dripGeo, mat);
+          scene.add(mesh);
+          drainParticles.push({ mesh, mat, curve: c, t: Math.random() });
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // J. 3D PROJECTED BILINGUAL LABELS
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'אגן שמן / Oil Sump',             cls: 'oil',    pos: new THREE.Vector3(0, -1.65, 1.45) },
+        { text: 'צינור יניקה ומסננת / Strainer',  cls: 'oil',    pos: new THREE.Vector3(-2.35, -1.25, 0.85) },
+        { text: 'משאבת גלגלי שיניים / Oil Pump',  cls: '',       pos: new THREE.Vector3(-3.35, 0.45, 1.25) },
+        { text: 'שסתום פריקת לחץ / Relief Valve', cls: '',       pos: new THREE.Vector3(-1.55, -0.15, 1.35) },
+        { text: 'מסנן שמן + מעקף / Filter & Bypass', cls: 'warn',pos: new THREE.Vector3(-2.95, 3.15, 1.25) },
+        { text: 'תעלת שמן ראשית / Main Gallery',  cls: 'oil',    pos: new THREE.Vector3(0, 2.85, 1.05) },
+        { text: 'יוניט לחץ שמן / Pressure Sensor',cls: 'warn',   pos: new THREE.Vector3(2.85, 2.85, 1.05) },
+        { text: 'גל זיזים / Camshaft',            cls: '',       pos: new THREE.Vector3(0, 4.85, 0) },
+        { text: 'מדיד שמן / Dipstick',            cls: 'yellow', pos: new THREE.Vector3(3.25, 2.65, -0.35) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE KINEMATICS, OIL FLOW, DIPSTICK & TELEMETRY
+    // =========================================================================
+    const colNormalOil = new THREE.Color(0xf59e0b);
+    const colTahiniOil = new THREE.Color(0xe7d8b9); // Creamy milky beige
+    const colDieselOil = new THREE.Color(0xfde68a); // Pale thin yellow
+    const colBypassRed = new THREE.Color(0xf97316);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const rpmNorm = (engineRPM - 800) / 2000; // 0.0 at 800 RPM -> 1.0 at 2800 RPM
+
+      // 1. Rotate Crankshaft, Pistons, Camshaft & Oil Pump Gears
+      const angularVel = (engineRPM / 600) * 2.2;
+      crankAngle += dt * angularVel;
+      crankshaftGroup.rotation.x = crankAngle;
+      camshaftGroup.rotation.x = crankAngle * 0.5;
+
+      // Interlocking counter-rotating Oil Pump Gears
+      pumpGear1.rotation.z -= dt * angularVel * 1.4;
+      pumpGear2.rotation.z += dt * angularVel * 1.4;
+
+      // Relief valve plunger lifts slightly at high RPM
+      reliefPlungerMesh.position.y = 0.15 + rpmNorm * 0.12;
+
+      // Pistons crank-slider motion
+      const R = 0.55, L = 1.85;
+      for (let i = 0; i < pistons.length; i++) {
+        const p = pistons[i];
+        const a = crankAngle + p.phase;
+        const pinY = 0.35 + R * Math.cos(a);
+        const pinZ = R * Math.sin(a);
+        const pistY = pinY + Math.sqrt(L * L - pinZ * pinZ);
+        p.pGroup.position.y = pistY;
+        p.rGroup.position.set(p.rGroup.position.x, (pinY + pistY) / 2, pinZ / 2);
+        p.rGroup.rotation.x = Math.atan2(-pinZ, pistY - pinY);
+      }
+
+      // 2. Smooth Dipstick Pull / Return Animation
+      const targetDip = dipstickPulled ? 1 : 0;
+      dipstickAnimT = THREE.MathUtils.lerp(dipstickAnimT, targetDip, 0.1);
+      dipstickGroup.position.x = 2.85 + dipstickAnimT * 0.48;
+      dipstickGroup.position.y = 2.25 + dipstickAnimT * 2.65;
+
+      // 3. Fault-Dependent Sump Level, Color, Filter Sludge & Bypass Valve
+      let targetSumpScale = 0.72;
+      let oilColor = colNormalOil;
+      let flowSpeed = (0.35 + rpmNorm * 0.45);
+
+      if (faultMode === 'low_oil') {
+        targetSumpScale = 0.24; // Drops below strainer!
+        oilColor = colNormalOil;
+        flowSpeed *= 0.25;
+      } else if (faultMode === 'water_oil') {
+        targetSumpScale = 1.12; // Rises ABOVE MAX
+        oilColor = colTahiniOil;
+        flowSpeed *= 0.7;
+      } else if (faultMode === 'fuel_oil') {
+        targetSumpScale = 1.08; // Rises ABOVE MAX
+        oilColor = colDieselOil;
+        flowSpeed *= 0.85;
+      } else if (faultMode === 'clogged_filter') {
+        targetSumpScale = 0.72;
+        oilColor = colNormalOil;
+      }
+
+      sumpOilMesh.scale.y = THREE.MathUtils.lerp(sumpOilMesh.scale.y, targetSumpScale, 0.08);
+      sumpOilMat.color.lerp(oilColor, 0.08);
+      sumpOilMat.opacity = faultMode === 'water_oil' ? 0.96 : (faultMode === 'fuel_oil' ? 0.55 : 0.78);
+
+      // Filter Sludge & Bypass Valve Plunger
+      filterSludgeMesh.material.opacity = faultMode === 'clogged_filter' ? 0.9 : 0;
+      const targetBypassY = faultMode === 'clogged_filter' ? 0.62 : 0.45;
+      bypassValvePlunger.position.y = THREE.MathUtils.lerp(bypassValvePlunger.position.y, targetBypassY, 0.12);
+
+      // 4. Update Oil Flow Particles
+      for (let i = 0; i < oilParticles.length; i++) {
+        const p = oilParticles[i];
+        p.t = (p.t + dt * flowSpeed) % 1;
+
+        // Divert filter particles through Bypass curve when filter is clogged!
+        let activeCurve = p.curve;
+        if (p.segName === 'filter') {
+          activeCurve = (faultMode === 'clogged_filter') ? curveFilterBypass : curveFilterNormal;
+        }
+
+        p.mesh.position.copy(activeCurve.getPointAt(p.t));
+
+        // Low Oil -> air gaps / starving flow
+        if (faultMode === 'low_oil' && i % 3 !== 0) {
+          p.mesh.visible = false;
+        } else {
+          p.mesh.visible = true;
+          if (faultMode === 'clogged_filter' && p.segName === 'filter') {
+            p.mat.color.copy(colBypassRed);
+          } else {
+            p.mat.color.copy(oilColor);
+          }
+          p.mesh.scale.setScalar(faultMode === 'water_oil' ? 1.25 : 1.0);
+        }
+      }
+
+      // Gravity Return Drips
+      for (let i = 0; i < drainParticles.length; i++) {
+        const dp = drainParticles[i];
+        dp.t = (dp.t + dt * flowSpeed * 0.8) % 1;
+        dp.mesh.position.copy(dp.curve.getPointAt(dp.t));
+        dp.mesh.visible = faultMode !== 'low_oil' || i % 4 === 0;
+        dp.mat.color.copy(oilColor);
+      }
+
+      // 5. Live Dashboard Telemetry Calculation
+      let pressureBar = 2.2 + rpmNorm * 2.2; // 2.2 Bar at Idle -> 4.4 Bar at 2800 RPM
+      let tempC = 82 + rpmNorm * 10;
+
+      if (faultMode === 'low_oil') {
+        pressureBar = 0.3;
+        tempC = 114;
+      } else if (faultMode === 'water_oil') {
+        pressureBar = 1.6 + rpmNorm * 0.7;
+        tempC = 98;
+      } else if (faultMode === 'fuel_oil') {
+        pressureBar = 1.1 + rpmNorm * 0.6;
+        tempC = 94;
+      } else if (faultMode === 'clogged_filter') {
+        pressureBar = 2.0 + rpmNorm * 1.4;
+        tempC = 96;
+      }
+
+      const pressurePSI = Math.round(pressureBar * 14.504);
+      document.getElementById('pressure-bar').textContent = `${pressureBar.toFixed(1)} Bar`;
+      document.getElementById('pressure-psi').textContent = `${pressurePSI} PSI`;
+      document.getElementById('oil-temp').textContent = `${Math.round(tempC)}°C`;
+
+      const fillPct = Math.min(100, (pressureBar / 5.0) * 100);
+      const fillEl = document.getElementById('pressure-fill');
+      const barText = document.getElementById('pressure-bar');
+      const cardP = document.getElementById('card-pressure');
+      const lamp = document.getElementById('warning-lamp');
+
+      fillEl.style.width = `${fillPct}%`;
+
+      if (pressureBar < 1.2) {
+        fillEl.className = 'h-full bg-red-500 transition-all duration-200';
+        barText.className = 'text-base sm:text-lg font-extrabold text-red-400 tabular-nums';
+        cardP.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+        lamp.className = 'w-4 h-4 rounded-full bg-red-500 border border-red-200 lamp-blink';
+      } else if (pressureBar < 2.0) {
+        fillEl.className = 'h-full bg-amber-400 transition-all duration-200';
+        barText.className = 'text-base sm:text-lg font-extrabold text-amber-300 tabular-nums';
+        cardP.style.borderColor = 'rgba(251, 191, 36, 0.75)';
+        lamp.className = 'w-4 h-4 rounded-full bg-amber-500 border border-amber-200';
+      } else {
+        fillEl.className = 'h-full bg-emerald-400 transition-all duration-200';
+        barText.className = 'text-base sm:text-lg font-extrabold text-emerald-300 tabular-nums';
+        cardP.style.borderColor = 'rgba(16, 185, 129, 0.55)';
+        lamp.className = 'w-4 h-4 rounded-full bg-red-950 border border-red-800';
+      }
+
+      // 6. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 6. FAULT MODES & DIPSTICK INSPECTION UI
+    // =========================================================================
+    function updateDipstickInspectionUI() {
+      const coat = document.getElementById('dipstick-oil-coat');
+      const lvl = document.getElementById('dip-level-text');
+      const col = document.getElementById('dip-color-text');
+      const diag = document.getElementById('dip-diag-text');
+
+      if (faultMode === 'normal') {
+        coat.style.height = '54%';
+        coat.style.background = 'linear-gradient(180deg, #f59e0b 0%, #b45309 100%)';
+        lvl.textContent = 'תקין (בין MIN ל-MAX)';
+        lvl.className = 'font-bold text-emerald-300';
+        col.textContent = 'ענבר-זהוב צלול ושמנוני';
+        col.className = 'font-bold text-amber-300';
+        diag.textContent = 'מפלס ואיכות השמן תקינים. המנוע מוכן להפלגה.';
+      } else if (faultMode === 'low_oil') {
+        coat.style.height = '10%';
+        coat.style.background = 'linear-gradient(180deg, #d97706 0%, #78350f 100%)';
+        lvl.textContent = 'נמוך קריטי! (מתחת ל-MIN)';
+        lvl.className = 'font-bold text-red-400';
+        col.textContent = 'מעט שמן כהה בקצה המדיד';
+        col.className = 'font-bold text-red-300';
+        diag.textContent = 'חוסר שמן חמור! דומם מנוע מיד, אתר נזילה והשלם שמן מתאים.';
+      } else if (faultMode === 'water_oil') {
+        coat.style.height = '86%';
+        coat.style.background = 'linear-gradient(180deg, #f5efe0 0%, #d6c5a3 100%)';
+        lvl.textContent = 'גבוה מעל MAX!';
+        lvl.className = 'font-bold text-red-400';
+        col.textContent = 'אמולסיה חלבית-בז\' ("טחינה")';
+        col.className = 'font-bold text-amber-100';
+        diag.textContent = 'חדירת מים לשמן (אטם ראש מנוע / מצנן שמן פרוץ). אסור להפעיל מנוע!';
+      } else if (faultMode === 'fuel_oil') {
+        coat.style.height = '82%';
+        coat.style.background = 'linear-gradient(180deg, #fef08a 0%, #eab308 100%)';
+        lvl.textContent = 'גבוה מעל MAX!';
+        lvl.className = 'font-bold text-amber-300';
+        col.textContent = 'דליל ומימי + ריח חריף של סולר';
+        col.className = 'font-bold text-yellow-300';
+        diag.textContent = 'חדירת סולר לשמן (דיאפרגמת משאבת עזר קרועה או מרסס דולף). מדלל את השמן ומוריד לחץ!';
+      } else if (faultMode === 'clogged_filter') {
+        coat.style.height = '54%';
+        coat.style.background = 'linear-gradient(180deg, #44403c 0%, #1c1917 100%)';
+        lvl.textContent = 'תקין (בין MIN ל-MAX)';
+        lvl.className = 'font-bold text-emerald-300';
+        col.textContent = 'שחור, מלוכלך ומפויח מאוד';
+        col.className = 'font-bold text-slate-300';
+        diag.textContent = 'המסנן סתום ושסתום המעקף (Bypass) נפתח — שמן לא מסונן זורם למנוע! החלף שמן ומסנן.';
+      }
+    }
+
+    function setFaultMode(mode) {
+      faultMode = mode;
+
+      // Update buttons
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      const banner = document.getElementById('fault-banner');
+      const bIcon = document.getElementById('banner-icon');
+      const bTitle = document.getElementById('banner-title');
+      const bDesc = document.getElementById('banner-desc');
+      const lvlStatus = document.getElementById('oil-level-status');
+      const tip = document.getElementById('exam-tip-text');
+
+      if (mode === 'normal') {
+        banner.classList.add('hidden');
+        lvlStatus.textContent = 'תקין';
+        lvlStatus.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5';
+        tip.textContent = 'במצב תקין משאבת גלגלי השיניים שואבת שמן מהאגן דרך המסננת, דוחסת אותו דרך המסנן לתעלה הראשית, ומסככת את מיסבי גל הארכובה וגל הזיזים בלחץ 3–4.5 Bar.';
+      } else if (mode === 'low_oil') {
+        bIcon.textContent = '🚨';
+        bTitle.textContent = 'אזעקת לחץ שמן נמוך (0.3 Bar) — דומם מנוע מיידית!';
+        bDesc.textContent = 'מפלס השמן ירד מתחת למסננת היניקה. המשך עבודה ללא לחץ שמן יהרוס את המיסבים ויגרום לתפיסת המנוע תוך שניות!';
+        banner.classList.remove('hidden');
+        lvlStatus.textContent = 'נמוך קריטי!';
+        lvlStatus.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+        tip.textContent = 'נורת לחץ שמן אדומה דולקת = דומם מנוע מיידית! בדוק מפלס במדיד, חפש נזילות בבילג\' ואל תתניע לפני תיקון והשלמת שמן.';
+      } else if (mode === 'water_oil') {
+        bIcon.textContent = '⚠️';
+        bTitle.textContent = 'חדירת מים לשמן — תופעת "טחינה" (אמולסיה חלבית)';
+        bDesc.textContent = 'שלוף את המדיד כדי לראות! השמן הפך לחלבי והמפלס עלה מעל MAX. סיבות נפוצות: אטם ראש מנוע פרוץ או דליפה במצנן השמן.';
+        banner.classList.remove('hidden');
+        lvlStatus.textContent = 'גבוה מעל MAX';
+        lvlStatus.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+        tip.textContent = 'שאלת מבחן קלאסית: שמן בצבע "טחינה" ומפלס מעל MAX מעידים על חדירת מים לשמן. יש לדומם מנוע ולא להפעילו כדי למנוע קורוזיה ושחיקה.';
+      } else if (mode === 'fuel_oil') {
+        bIcon.textContent = '⚠️';
+        bTitle.textContent = 'חדירת סולר לשמן (דילול השמן וירידת לחץ)';
+        bDesc.textContent = 'מפלס השמן עלה מעל MAX, השמן דליל ומימי עם ריח סולר, ולחץ השמן ירד. סיבה נפוצה: דיאפרגמה קרועה במשאבת העזר או מרסס דולף.';
+        banner.classList.remove('hidden');
+        lvlStatus.textContent = 'גבוה מעל MAX';
+        lvlStatus.className = 'text-xs sm:text-sm font-extrabold text-amber-300 mt-0.5';
+        tip.textContent = 'סולר בשמן מדלל את צמיגות השמן וגורם לירידת לחץ שמן ולסכנת הצתה עצמית לא מבוקרת (Runaway). שלוף את המדיד לבדיקה!';
+      } else if (mode === 'clogged_filter') {
+        bIcon.textContent = '🟠';
+        bTitle.textContent = 'מסנן שמן סתום — שסתום המעקף (Bypass) נפתח!';
+        bDesc.textContent = 'שים לב לשסתום האדום ליד המסנן שנפתח: השמן עוקף את המסנן הסתום וזורם ללא סינון כדי למנוע הרעבת שמן מוחלטת למנוע.';
+        banner.classList.remove('hidden');
+        lvlStatus.textContent = 'תקין (מלוכלך)';
+        lvlStatus.className = 'text-xs sm:text-sm font-extrabold text-amber-300 mt-0.5';
+        tip.textContent = 'תפקיד שסתום המעקף (Bypass Valve) במסנן השמן: עדיף שמן מלוכלך בלחץ מאשר אין שמן בכלל! יש להחליף מסנן ושמן בהקדם.';
+      }
+
+      updateDipstickInspectionUI();
+    }
+
+    function toggleDipstick(forceState) {
+      dipstickPulled = (typeof forceState === 'boolean') ? forceState : !dipstickPulled;
+      document.getElementById('dipstick-btn-text').textContent = dipstickPulled
+        ? 'החזר מדיד שמן למקום'
+        : 'שלוף מדיד שמן (Dipstick)';
+      document.getElementById('dipstick-modal').classList.toggle('hidden', !dipstickPulled);
+      updateDipstickInspectionUI();
+    }
+
+    function initControlsUI() {
+      document.getElementById('btn-dipstick').addEventListener('click', () => toggleDipstick());
+      document.getElementById('btn-close-dipstick').addEventListener('click', () => toggleDipstick(false));
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('rpm-slider').addEventListener('input', (e) => {
+        engineRPM = parseInt(e.target.value, 10);
+        document.getElementById('rpm-display').textContent = `${engineRPM.toLocaleString()} RPM`;
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(2)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        blockShellGroup.children[0].material = showCutaway ? mats.blockTranslucent : mats.blockSolid;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camera.position.set(1.2, 4.2, 13.8);
+        controls.target.set(-0.2, 1.8, 0.2);
+        controls.update();
+      });
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildLubricationModel();
+      initControlsUI();
+      updateDipstickInspectionUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

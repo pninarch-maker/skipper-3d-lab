@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #9: תיבת הילוכים ימית (גיר ימי / Marine Gearbox)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #162840 0%, #0b1320 65%, #050911 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Engineering Glassmorphism */
+    .glass-panel {
+      background: rgba(11, 19, 32, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 19, 32, 0.90);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .part-label.idler::before  { background: #f59e0b; }
+    .part-label.clutch::before { background: #22c55e; }
+    .part-label.oil::before    { background: #ef4444; }
+    .part-label.prop::before   { background: #eab308; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.78); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.15s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Header -->
+  <header class="glass-panel fixed top-3 left-3 z-20 rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 max-w-md">
+    <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-300 text-lg shrink-0">⚙️</span>
+    <div>
+      <h1 class="text-xs sm:text-sm md:text-base font-extrabold text-white leading-tight">
+        מודול #9: תיבת הילוכים ימית (גיר ימי)
+      </h1>
+      <p class="text-[10.5px] text-sky-300/90 font-medium">מצמד קוני • גלגל מתווך (אחורה) • מצנן שמן ומדיד</p>
+    </div>
+  </header>
+
+  <!-- Top-Center Fault / Rule Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-16 sm:top-3 left-1/2 -translate-x-1/2 z-30 max-w-lg w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none">⚠️</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+      <button id="btn-fix-fault" class="shrink-0 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer">
+        איפוס
+      </button>
+    </div>
+  </div>
+
+  <!-- Magnified 2D Gearbox Oil Dipstick Overlay (Left Side) -->
+  <aside id="dipstick-modal" class="hidden glass-panel fixed top-20 left-3 z-25 w-64 sm:w-72 rounded-2xl p-3.5 border-amber-400/50 transition-all duration-300">
+    <div class="flex items-center justify-between border-b border-slate-700/60 pb-2 mb-2.5">
+      <div class="flex items-center gap-1.5">
+        <span class="text-yellow-400 text-sm">🔍</span>
+        <h2 class="text-xs font-extrabold text-yellow-200">בדיקת מדיד שמן גיר (ATF Dipstick)</h2>
+      </div>
+      <button id="btn-close-dipstick" class="text-xs text-slate-400 hover:text-white cursor-pointer px-1">✕</button>
+    </div>
+
+    <div class="flex items-center gap-3.5">
+      <!-- Vertical Dipstick Graphic -->
+      <div class="relative w-12 h-44 bg-slate-900/90 rounded-xl border border-slate-700 flex justify-center py-2 shrink-0 overflow-hidden">
+        <div class="relative w-4 h-full bg-gradient-to-r from-slate-400 via-slate-200 to-slate-400 rounded-b-md shadow-inner overflow-hidden">
+          <!-- ATF Oil Coating -->
+          <div id="dipstick-oil-coat" class="absolute bottom-0 left-0 right-0 transition-all duration-500" style="height: 58%; background: linear-gradient(180deg, #ef4444 0%, #991b1b 100%);"></div>
+          <!-- MAX / MIN Lines -->
+          <div class="absolute left-0 right-0 border-t-2 border-slate-950" style="bottom: 66%;"></div>
+          <div class="absolute left-0 right-0 border-t-2 border-slate-950" style="bottom: 26%;"></div>
+        </div>
+        <span class="absolute right-0.5 text-[8px] font-extrabold text-emerald-300" style="bottom: 64%;">MAX</span>
+        <span class="absolute right-0.5 text-[8px] font-extrabold text-red-300" style="bottom: 24%;">MIN</span>
+      </div>
+
+      <!-- Diagnostic Details -->
+      <div class="flex-1 space-y-1.5 text-[11px]">
+        <div>
+          <span class="text-slate-400 block text-[10px]">מפלס שמן גיר:</span>
+          <span id="dip-level-text" class="font-bold text-emerald-300">תקין (בין MIN ל-MAX)</span>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[10px]">צבע וריח (ATF):</span>
+          <span id="dip-color-text" class="font-bold text-red-300">אדום-צלול (שמן גיר תקין)</span>
+        </div>
+        <div class="pt-1 border-t border-slate-700/50">
+          <span class="text-slate-400 block text-[10px]">דגש לבדיקה:</span>
+          <p id="dip-diag-text" class="text-slate-200 leading-snug mt-0.5">
+            בגירים ימיים רבים בודקים מפלס מיד לאחר הדממת המנוע או בסרק (לפי הוראות יצרן), ללא הברגת הפקק.
+          </p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Control Panel (Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">בורר הילוכים ותקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Prominent Gear Selector (Forward / Neutral / Reverse) -->
+      <div class="bg-slate-900/75 rounded-xl p-2 border border-slate-700/60">
+        <div class="text-[11px] font-bold text-sky-300 mb-1.5">בורר הילוכים (Gear Selector):</div>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button id="btn-gear-fwd" class="gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow">
+            ⬆ קדימה
+          </button>
+          <button id="btn-gear-neu" class="gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-slate-800/85 border-slate-700 text-slate-300 hover:border-slate-500">
+            ⏹ סרק
+          </button>
+          <button id="btn-gear-rev" class="gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-slate-800/85 border-slate-700 text-slate-300 hover:border-amber-400/70">
+            ⬇ אחורה
+          </button>
+        </div>
+      </div>
+
+      <!-- Engine Throttle / RPM Slider -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11.5px] mb-1">
+            <span class="text-slate-300 font-medium">מצערת מנוע (RPM)</span>
+            <span id="rpm-display" class="text-amber-300 font-extrabold tabular-nums" dir="ltr">1,600 RPM</span>
+          </div>
+          <input id="rpm-slider" type="range" min="700" max="3000" step="100" value="1600" />
+          <div class="flex justify-between text-[9.5px] text-slate-400 mt-0.5">
+            <span>סרק (700)</span>
+            <span>מלא (3000)</span>
+          </div>
+        </div>
+
+        <div class="pt-1.5 border-t border-slate-700/50">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300 font-medium">מהירות סימולציה</span>
+            <span id="speed-display" class="text-sky-300 font-bold tabular-nums" dir="ltr">0.80x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.05" max="2.0" step="0.05" value="0.80" />
+        </div>
+      </div>
+
+      <!-- Dipstick Check Button -->
+      <button id="btn-dipstick" class="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold text-xs shadow-lg shadow-yellow-500/20 transition cursor-pointer">
+        <span>🔍</span>
+        <span id="dipstick-btn-text">בדוק מדיד שמן גיר (Dipstick)</span>
+      </button>
+
+      <!-- Skipper Exam Fault Simulator -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🔧 סימולטור תקלות למבחן:</div>
+        <div class="space-y-1.5" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. מצב תקין (Normal)
+          </button>
+          <button data-fault="clutch_slip" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-orange-400/60">
+            2. החלקת מצמד (Clutch Slipping)
+          </button>
+          <button data-fault="low_oil" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            3. חוסר שמן גיר (Low Gearbox Oil)
+          </button>
+          <button data-fault="slam_shift" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            4. שילוב מהיר מדי (Slam Shifting)
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cam-overview" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 hover:border-sky-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎥 מבט כללי
+        </button>
+        <button id="btn-cam-clutch" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 hover:border-sky-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          ⚙️ גלגלים ומצמד
+        </button>
+        <button id="btn-cam-cooler" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 hover:border-sky-400/50 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          ❄️ מצנן שמן
+        </button>
+      </div>
+
+      <!-- Playback & View Toggles -->
+      <div class="grid grid-cols-3 gap-1.5">
+        <button id="btn-play-pause" class="py-1.5 px-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+          ⏸ השהה
+        </button>
+        <label class="flex items-center justify-center gap-1 bg-slate-800/75 px-1.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          <span class="text-[10.5px] text-slate-200">חתך</span>
+        </label>
+        <label class="flex items-center justify-center gap-1 bg-slate-800/75 px-1.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          <span class="text-[10.5px] text-slate-200">תוויות</span>
+        </label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Live Telemetry Dashboard -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-6xl rounded-2xl px-3.5 py-2.5">
+    <div class="grid grid-cols-2 md:grid-cols-12 gap-2 items-center">
+      <!-- Current Gear State -->
+      <div id="card-gear" class="md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-emerald-500/15 border-emerald-400/60 text-center transition-colors">
+        <div class="text-[10px] text-slate-400">הילוך משולב</div>
+        <div id="hud-gear" class="text-sm sm:text-base font-extrabold text-emerald-300">קדימה (FWD)</div>
+      </div>
+
+      <!-- Input vs Output RPM (2:1 Reduction) -->
+      <div class="md:col-span-3 rounded-xl px-3 py-1.5 border bg-slate-900/75 border-slate-700/60">
+        <div class="flex items-center justify-between text-[10px] text-slate-400">
+          <span>כניסה (מנוע)</span>
+          <span class="text-sky-300 font-bold">יחס 2:1</span>
+          <span>יציאה (מדחף)</span>
+        </div>
+        <div class="flex items-baseline justify-between mt-0.5 font-extrabold tabular-nums text-xs sm:text-sm">
+          <span id="hud-in-rpm" class="text-white" dir="ltr">1,600</span>
+          <span id="hud-dir" class="text-[11px] text-emerald-300">↻ עם השעון</span>
+          <span id="hud-out-rpm" class="text-amber-300" dir="ltr">800</span>
+        </div>
+      </div>
+
+      <!-- Oil Temp & Level -->
+      <div id="card-oil" class="md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-slate-900/75 border-slate-700/60 text-center transition-colors">
+        <div class="text-[10px] text-slate-400">טמפ' שמן גיר / מפלס</div>
+        <div class="flex items-center justify-center gap-2 mt-0.5">
+          <span id="hud-temp" class="text-sm font-extrabold text-emerald-300 tabular-nums" dir="ltr">62°C</span>
+          <span class="text-slate-600">|</span>
+          <span id="hud-oil-lvl" class="text-xs font-bold text-emerald-300">תקין</span>
+        </div>
+      </div>
+
+      <!-- Contextual Skipper Rule / Explanation -->
+      <div class="col-span-2 md:col-span-5 rounded-xl px-3 py-1.5 border bg-slate-900/75 border-sky-500/35">
+        <div class="text-[10px] font-extrabold text-sky-300">📘 הסבר וכלל לסקיפר:</div>
+        <div id="hud-tip" class="text-[11px] text-slate-200 leading-snug mt-0.5">
+          בהילוך קדימה המצמד הקוני נועל את גלגל השיניים הקדמי לציר היציאה. יחס ההפחתה (2:1) מוריד את הסל"ד ומגדיל את המומנט למדחף.
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. MECHANICAL CONSTANTS & SIMULATION STATE
+    // =========================================================================
+    const INPUT_Y = 1.60;
+    const OUTPUT_Y = -0.35;
+    const FWD_X = 1.35;
+    const REV_X = -1.15;
+    const CLUTCH_CENTER_X = 0.10;
+    const CLUTCH_FWD_X = 0.78;
+    const CLUTCH_REV_X = -0.58;
+
+    let isPlaying = true;
+    let speedMultiplier = 0.80;
+    let engineRPM = 1600;
+    let currentGear = 'forward';      // 'forward' | 'neutral' | 'reverse'
+    let faultMode = 'normal';         // 'normal' | 'clutch_slip' | 'low_oil' | 'slam_shift'
+    let showCutaway = true;
+    let showLabels = true;
+    let dipstickPulled = false;
+    let dipstickAnimT = 0;
+
+    // Live physics state
+    let clutchPosX = CLUTCH_FWD_X;
+    let inputAngle = 0;
+    let outputAngle = 0;
+    let oilTemp = 62;
+    let slamShockTimer = 0;
+
+    // Camera preset lerp
+    let camLerpActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    // Three.js Scene & Meshes
+    let scene, camera, renderer, controls;
+    let gearboxRootGroup;
+    let inputShaftGroup, outputShaftGroup;
+    let fwdOutGearGroup, revOutGearGroup, idlerGearGroup;
+    let coneClutchGroup, shiftForkGroup, shiftLeverGroup;
+    let housingShellMesh, sumpOilMesh, sumpOilMat;
+    let dipstickGroup;
+    let propDirRingCW, propDirRingCCW;
+    let clutchGlowMat, gearShockMat;
+
+    // Sparks & Cooler Flow Particles
+    const sparkParticles = [];
+    const coolerParticles = [];
+    let seaInCurve, seaOutCurve, oilToCoolerCurve, oilFromCoolerCurve;
+
+    // 3D Projected Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1320, 0.012);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(0.8, 4.2, 13.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.2, 0.5, 0);
+      controls.minDistance = 4.5;
+      controls.maxDistance = 26;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      controls.addEventListener('start', () => {
+        camLerpActive = false;
+      });
+
+      // Bright Balanced Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.92));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.58));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 16, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 0.45);
+      rimLight.position.set(0, 6, -12);
+      scene.add(rimLight);
+
+      // Engineering Floor Grid
+      const grid = new THREE.GridHelper(32, 32, 0x1e3a5f, 0x0f1c2e);
+      grid.position.y = -2.65;
+      scene.add(grid);
+
+      gearboxRootGroup = new THREE.Group();
+      scene.add(gearboxRootGroup);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS & GEAR BUILDER
+    // =========================================================================
+    const mats = {
+      polishedSteel: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.84, roughness: 0.28 }),
+      forgedSteel: new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.85, roughness: 0.32 }),
+      bronzeProp: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.88, roughness: 0.22 }),
+      brassCooler: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.24 }),
+      idlerAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.72, roughness: 0.26 }),
+      clutchGreen: new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.65, roughness: 0.30 }),
+      shiftRed: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.40 }),
+      dipYellow: new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.2, roughness: 0.4 }),
+      housingCutaway: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.18, roughness: 0.18, metalness: 0.25,
+        side: THREE.DoubleSide, depthWrite: false
+      }),
+      housingSolid: new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f, transparent: true, opacity: 0.82, roughness: 0.42, metalness: 0.52, side: THREE.DoubleSide
+      }),
+      seaPipe: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.35, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false
+      }),
+      oilPipe: new THREE.MeshPhysicalMaterial({
+        color: 0xdc2626, transparent: true, opacity: 0.35, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false
+      })
+    };
+
+    sumpOilMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdc2626, transparent: true, opacity: 0.72, roughness: 0.14, metalness: 0.05
+    });
+
+    clutchGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x10b981, metalness: 0.65, roughness: 0.30,
+      emissive: new THREE.Color(0x000000), emissiveIntensity: 0
+    });
+
+    gearShockMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8, metalness: 0.84, roughness: 0.26,
+      emissive: new THREE.Color(0x000000), emissiveIntensity: 0
+    });
+
+    // Helper: Build a crisp 3D toothed gear oriented along the X-axis
+    function createGearX(radius, teeth, width, mat) {
+      const group = new THREE.Group();
+
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 32), mat);
+      disc.rotation.z = Math.PI / 2;
+      group.add(disc);
+
+      // Center hub & visual spokes so rotation speed & direction are unmistakable
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, width + 0.08, 18), mats.polishedSteel);
+      hub.rotation.z = Math.PI / 2;
+      group.add(hub);
+
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(width + 0.05, radius * 1.45, radius * 0.14), mats.forgedSteel);
+        spoke.rotation.x = a;
+        group.add(spoke);
+      }
+
+      // Perimeter gear teeth
+      const toothW = (2 * Math.PI * radius) / (teeth * 2.15);
+      const toothH = 0.13;
+      const toothGeo = new THREE.BoxGeometry(width * 0.94, toothH, toothW);
+      for (let i = 0; i < teeth; i++) {
+        const a = (i / teeth) * Math.PI * 2;
+        const t = new THREE.Mesh(toothGeo, mats.polishedSteel);
+        t.position.set(0, Math.cos(a) * (radius + toothH * 0.38), Math.sin(a) * (radius + toothH * 0.38));
+        t.rotation.x = a;
+        group.add(t);
+      }
+      return group;
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D MARINE GEARBOX MODEL
+    // =========================================================================
+    function buildGearbox() {
+      // -----------------------------------------------------------------------
+      // A. INPUT SHAFT, FLYWHEEL & DAMPER PLATE (ציר כניסה מהמנוע)
+      // -----------------------------------------------------------------------
+      inputShaftGroup = new THREE.Group();
+      inputShaftGroup.position.set(0, INPUT_Y, 0);
+
+      // Input Steel Shaft (x = -1.7 to +4.5)
+      const inShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 6.2, 20), mats.polishedSteel);
+      inShaft.rotation.z = Math.PI / 2;
+      inShaft.position.x = 1.4;
+      inputShaftGroup.add(inShaft);
+
+      // Flywheel + Damper Plate (גלגל תנופה ומשכך רעידות) at x = +4.35
+      const fwGroup = new THREE.Group();
+      fwGroup.position.x = 4.35;
+      const fwRim = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.20, 14, 40), mats.forgedSteel);
+      fwRim.rotation.y = Math.PI / 2;
+      fwGroup.add(fwRim);
+      const fwDisc = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.32, 0.18, 32), mats.steel);
+      fwDisc.rotation.z = Math.PI / 2;
+      fwGroup.add(fwDisc);
+
+      // 4 Damper Springs on Flywheel Face
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.45, 10), mats.brassCooler);
+        sp.position.set(-0.14, Math.cos(a) * 0.68, Math.sin(a) * 0.68);
+        sp.rotation.x = a;
+        fwGroup.add(sp);
+      }
+      inputShaftGroup.add(fwGroup);
+
+      // Forward Input Gear (16 teeth, R = 0.64) at x = FWD_X
+      const fwdInGear = createGearX(0.64, 16, 0.44, gearShockMat);
+      fwdInGear.position.x = FWD_X;
+      inputShaftGroup.add(fwdInGear);
+
+      // Reverse Input Gear (14 teeth, R = 0.55) at x = REV_X
+      const revInGear = createGearX(0.55, 14, 0.44, gearShockMat);
+      revInGear.position.x = REV_X;
+      inputShaftGroup.add(revInGear);
+
+      gearboxRootGroup.add(inputShaftGroup);
+
+      // -----------------------------------------------------------------------
+      // B. REVERSE IDLER GEAR (גלגל שיניים מתווך - AMBER/ORANGE)
+      // -----------------------------------------------------------------------
+      // Offset in Z (+0.78) between Reverse Input (Y=1.6) and Reverse Output (Y=-0.35)
+      idlerGearGroup = createGearX(0.54, 14, 0.44, mats.idlerAmber);
+      idlerGearGroup.position.set(REV_X, 0.62, 0.82);
+      gearboxRootGroup.add(idlerGearGroup);
+
+      // Stationary Idler Shaft Pin
+      const idlerPin = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 14), mats.polishedSteel);
+      idlerPin.rotation.z = Math.PI / 2;
+      idlerPin.position.set(REV_X, 0.62, 0.82);
+      gearboxRootGroup.add(idlerPin);
+
+      // -----------------------------------------------------------------------
+      // C. FREEWHEELING OUTPUT GEARS (Forward & Reverse) ON OUTPUT AXIS
+      // -----------------------------------------------------------------------
+      // Forward Output Gear (32 teeth, R = 1.24 -> 2:1 Reduction Ratio!)
+      fwdOutGearGroup = createGearX(1.24, 32, 0.44, gearShockMat);
+      fwdOutGearGroup.position.set(FWD_X, OUTPUT_Y, 0);
+      gearboxRootGroup.add(fwdOutGearGroup);
+
+      // Reverse Output Gear (28 teeth, R = 1.08 -> 2:1 Reduction Ratio, meshes with Idler!)
+      revOutGearGroup = createGearX(1.08, 28, 0.44, gearShockMat);
+      revOutGearGroup.position.set(REV_X, OUTPUT_Y, 0);
+      gearboxRootGroup.add(revOutGearGroup);
+
+      // -----------------------------------------------------------------------
+      // D. OUTPUT SHAFT, DOUBLE-CONE CLUTCH, FLANGE & 3-BLADE PROPELLER
+      // -----------------------------------------------------------------------
+      outputShaftGroup = new THREE.Group();
+      outputShaftGroup.position.set(0, OUTPUT_Y, 0);
+
+      // Splined Output Shaft (x = -5.1 to +2.3)
+      const outShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 7.4, 20), mats.polishedSteel);
+      outShaft.rotation.z = Math.PI / 2;
+      outShaft.position.x = -1.4;
+      outputShaftGroup.add(outShaft);
+
+      // Sliding Double-Cone Clutch (מצמד קוני) splined to Output Shaft
+      coneClutchGroup = new THREE.Group();
+      coneClutchGroup.position.x = CLUTCH_FWD_X;
+
+      // Right Cone (locks Forward Gear)
+      const coneR = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.72, 0.44, 28), clutchGlowMat);
+      coneR.rotation.z = -Math.PI / 2;
+      coneR.position.x = 0.26;
+      coneClutchGroup.add(coneR);
+
+      // Left Cone (locks Reverse Gear)
+      const coneL = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.72, 0.44, 28), clutchGlowMat);
+      coneL.rotation.z = Math.PI / 2;
+      coneL.position.x = -0.26;
+      coneClutchGroup.add(coneL);
+
+      // Center Shift Fork Groove Collar
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.22, 24), mats.polishedSteel);
+      collar.rotation.z = Math.PI / 2;
+      coneClutchGroup.add(collar);
+      outputShaftGroup.add(coneClutchGroup);
+
+      // Output Coupling Flange (אוגן יציאה) at x = -3.35
+      const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.28, 24), mats.forgedSteel);
+      flange.rotation.z = Math.PI / 2;
+      flange.position.x = -3.35;
+      outputShaftGroup.add(flange);
+
+      // 3-Blade Bronze Propeller (מדחף) at x = -4.95
+      const propGroup = new THREE.Group();
+      propGroup.position.x = -4.95;
+      const propHub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.75, 20), mats.bronzeProp);
+      propHub.rotation.z = Math.PI / 2;
+      propGroup.add(propHub);
+
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2;
+        const bladePivot = new THREE.Group();
+        bladePivot.rotation.x = a;
+
+        const bladeGeo = new THREE.BoxGeometry(0.08, 1.15, 0.48);
+        const blade = new THREE.Mesh(bladeGeo, mats.bronzeProp);
+        blade.position.y = 0.72;
+        blade.rotation.y = 0.48; // Hydrodynamic pitch!
+        bladePivot.add(blade);
+        propGroup.add(bladePivot);
+      }
+      outputShaftGroup.add(propGroup);
+
+      gearboxRootGroup.add(outputShaftGroup);
+
+      // 3D Curved Rotation Direction Arrows around Propeller
+      function createDirRing(colorHex, ccw) {
+        const g = new THREE.Group();
+        g.position.set(-4.95, OUTPUT_Y, 0);
+        const arc = new THREE.Mesh(
+          new THREE.TorusGeometry(1.55, 0.045, 8, 32, Math.PI * 1.35),
+          new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 })
+        );
+        arc.rotation.y = Math.PI / 2;
+        g.add(arc);
+
+        const cone = new THREE.Mesh(
+          new THREE.ConeGeometry(0.14, 0.34, 10),
+          new THREE.MeshBasicMaterial({ color: colorHex })
+        );
+        cone.position.set(0, 1.55, 0);
+        cone.rotation.x = ccw ? -Math.PI / 2 : Math.PI / 2;
+        g.add(cone);
+        return g;
+      }
+      propDirRingCW = createDirRing(0x10b981, false);
+      propDirRingCCW = createDirRing(0xf59e0b, true);
+      propDirRingCCW.visible = false;
+      gearboxRootGroup.add(propDirRingCW, propDirRingCCW);
+
+      // -----------------------------------------------------------------------
+      // E. INTERNAL SHIFT FORK & EXTERNAL SHIFT LEVER (ידית בורר הילוכים)
+      // -----------------------------------------------------------------------
+      shiftForkGroup = new THREE.Group();
+      shiftForkGroup.position.set(CLUTCH_FWD_X, OUTPUT_Y, 0);
+      const forkArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 1.85), mats.shiftRed);
+      forkArm.position.z = 0.92;
+      shiftForkGroup.add(forkArm);
+      gearboxRootGroup.add(shiftForkGroup);
+
+      shiftLeverGroup = new THREE.Group();
+      shiftLeverGroup.position.set(CLUTCH_CENTER_X, OUTPUT_Y, 1.95);
+      const leverBar = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.65, 12), mats.polishedSteel);
+      leverBar.position.y = 0.82;
+      shiftLeverGroup.add(leverBar);
+      const leverKnob = new THREE.Mesh(new THREE.SphereGeometry(0.20, 14, 14), mats.shiftRed);
+      leverKnob.position.y = 1.68;
+      shiftLeverGroup.add(leverKnob);
+      gearboxRootGroup.add(shiftLeverGroup);
+
+      // -----------------------------------------------------------------------
+      // F. GEARBOX HOUSING (גוף תיבת ההילוכים) & OIL SUMP (אגן שמן גיר)
+      // -----------------------------------------------------------------------
+      housingShellMesh = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.7, 3.3), mats.housingCutaway);
+      housingShellMesh.position.set(0.15, 0.35, 0.15);
+      gearboxRootGroup.add(housingShellMesh);
+
+      const housingFrame = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(5.2, 4.7, 3.3)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })
+      );
+      housingFrame.position.set(0.15, 0.35, 0.15);
+      gearboxRootGroup.add(housingFrame);
+
+      // Dynamic ATF Red-Amber Oil Pool at bottom of Gearbox
+      const oilGeo = new THREE.BoxGeometry(5.05, 1.0, 3.15);
+      oilGeo.translate(0, 0.5, 0);
+      sumpOilMesh = new THREE.Mesh(oilGeo, sumpOilMat);
+      sumpOilMesh.position.set(0.15, -1.96, 0.15);
+      sumpOilMesh.scale.y = 0.85;
+      gearboxRootGroup.add(sumpOilMesh);
+
+      // -----------------------------------------------------------------------
+      // G. SIDE-MOUNTED OIL COOLER (מצנן שמן גיר) & FLUID FLOW PIPES
+      // -----------------------------------------------------------------------
+      const coolerGroup = new THREE.Group();
+      coolerGroup.position.set(0.2, 1.35, -2.35);
+
+      const coolerBody = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.8, 24), mats.brassCooler);
+      coolerBody.rotation.z = Math.PI / 2;
+      coolerGroup.add(coolerBody);
+
+      [-1.45, 1.45].forEach((cx) => {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.18, 20), mats.bronzeProp);
+        cap.rotation.z = Math.PI / 2;
+        cap.position.x = cx;
+        coolerGroup.add(cap);
+      });
+      gearboxRootGroup.add(coolerGroup);
+
+      // Blue Seawater Pipes & Red Oil Pipes to Cooler
+      seaInCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(2.8, 1.35, -2.35),
+        new THREE.Vector3(1.65, 1.35, -2.35)
+      ]);
+      seaOutCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-1.25, 1.35, -2.35),
+        new THREE.Vector3(-2.6, 1.35, -2.35)
+      ]);
+      oilToCoolerCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(1.1, -1.2, -1.45),
+        new THREE.Vector3(1.1, 0.4, -2.1),
+        new THREE.Vector3(0.85, 0.95, -2.35)
+      ]);
+      oilFromCoolerCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.55, 0.95, -2.35),
+        new THREE.Vector3(-0.75, 0.4, -2.1),
+        new THREE.Vector3(-0.75, -1.2, -1.45)
+      ]);
+
+      [seaInCurve, seaOutCurve].forEach((c) => {
+        gearboxRootGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 16, 0.10, 10, false), mats.seaPipe));
+      });
+      [oilToCoolerCurve, oilFromCoolerCurve].forEach((c) => {
+        gearboxRootGroup.add(new THREE.Mesh(new THREE.TubeGeometry(c, 16, 0.08, 10, false), mats.oilPipe));
+      });
+
+      // Animated Fluid Particles in Cooler Pipes
+      const fpGeo = new THREE.SphereGeometry(0.075, 8, 8);
+      [
+        { curve: seaInCurve, color: 0x38bdf8, count: 6 },
+        { curve: seaOutCurve, color: 0x7dd3fc, count: 6 },
+        { curve: oilToCoolerCurve, color: 0xef4444, count: 8 },
+        { curve: oilFromCoolerCurve, color: 0xf59e0b, count: 8 }
+      ].forEach((cfg) => {
+        for (let i = 0; i < cfg.count; i++) {
+          const m = new THREE.Mesh(fpGeo, new THREE.MeshBasicMaterial({ color: cfg.color }));
+          gearboxRootGroup.add(m);
+          coolerParticles.push({ mesh: m, curve: cfg.curve, t: i / cfg.count });
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // H. INTERACTIVE DIPSTICK (מדיד שמן גיר) ON TOP OF HOUSING
+      // -----------------------------------------------------------------------
+      dipstickGroup = new THREE.Group();
+      dipstickGroup.position.set(1.95, 2.75, 0.95);
+
+      const capMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 16), mats.dipYellow);
+      dipstickGroup.add(capMesh);
+      const dipRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.045, 8, 18), mats.shiftRed);
+      dipRing.position.y = 0.24;
+      dipstickGroup.add(dipRing);
+      const dipBlade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 4.45, 0.02), mats.polishedSteel);
+      dipBlade.position.y = -2.28;
+      dipstickGroup.add(dipBlade);
+
+      gearboxRootGroup.add(dipstickGroup);
+
+      // -----------------------------------------------------------------------
+      // I. CLUTCH SLIP FRICTION SPARK PARTICLES
+      // -----------------------------------------------------------------------
+      const spGeo = new THREE.SphereGeometry(0.065, 6, 6);
+      for (let i = 0; i < 28; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(spGeo, mat);
+        gearboxRootGroup.add(mesh);
+        sparkParticles.push({
+          mesh, mat,
+          t: Math.random(),
+          angle: Math.random() * Math.PI * 2,
+          speed: 1.2 + Math.random() * 1.4
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // J. 3D PROJECTED BILINGUAL LABELS
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'גלגל תנופה / Flywheel',             cls: '',       pos: new THREE.Vector3(4.35, 3.35, 0) },
+        { text: 'ציר כניסה / Input Shaft',            cls: '',       pos: new THREE.Vector3(2.8, 2.15, 0) },
+        { text: 'מצמד קוני / Cone Clutch',            cls: 'clutch', pos: new THREE.Vector3(0.15, -1.15, 0.95) },
+        { text: 'גלגל מתווך / Idler Gear (אחורה)',    cls: 'idler',  pos: new THREE.Vector3(REV_X, 0.95, 1.55) },
+        { text: 'מצנן שמן גיר / Oil Cooler',          cls: 'oil',    pos: new THREE.Vector3(0.2, 2.15, -2.35) },
+        { text: 'מדיד שמן / Dipstick',                cls: 'idler',  pos: new THREE.Vector3(2.05, 3.35, 0.95) },
+        { text: 'ידית בורר / Shift Lever',            cls: 'oil',    pos: new THREE.Vector3(0.15, 1.55, 2.15) },
+        { text: 'אוגן יציאה / Output Flange',         cls: '',       pos: new THREE.Vector3(-3.35, 0.65, 0) },
+        { text: 'מדחף / Propeller',                   cls: 'prop',   pos: new THREE.Vector3(-4.95, 1.45, 0) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE KINEMATICS, CLUTCH SLIP, SLAM SHIFT & TELEMETRY
+    // =========================================================================
+    const colHotOrange = new THREE.Color(0xf97316);
+    const colShockRed = new THREE.Color(0xef4444);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const now = performance.now() * 0.001;
+
+      // 1. Target Cone Clutch Position & Shift Lever Angle
+      let targetClutchX = CLUTCH_CENTER_X;
+      let targetLeverAngle = 0;
+      if (currentGear === 'forward') {
+        targetClutchX = CLUTCH_FWD_X;
+        targetLeverAngle = -0.38;
+      } else if (currentGear === 'reverse') {
+        targetClutchX = CLUTCH_REV_X;
+        targetLeverAngle = 0.38;
+      }
+
+      clutchPosX = THREE.MathUtils.lerp(clutchPosX, targetClutchX, 0.14);
+      coneClutchGroup.position.x = clutchPosX;
+      shiftForkGroup.position.x = clutchPosX;
+      shiftLeverGroup.rotation.z = THREE.MathUtils.lerp(shiftLeverGroup.rotation.z, targetLeverAngle, 0.14);
+
+      // 2. Angular Velocities (2:1 Reduction Ratio!)
+      const inputOmega = (engineRPM / 600) * 2.2;
+      inputAngle += dt * inputOmega;
+      inputShaftGroup.rotation.x = inputAngle;
+
+      // Forward Output Gear always meshes directly with Forward Input Gear (spins opposite to input)
+      fwdOutGearGroup.rotation.x = -inputAngle * 0.5;
+
+      // Reverse Idler Gear meshes with Reverse Input Gear -> spins opposite to input
+      idlerGearGroup.rotation.x = -inputAngle * 1.0;
+      // Reverse Output Gear meshes with Idler Gear -> spins SAME direction as input (REVERSED vs Forward!)
+      revOutGearGroup.rotation.x = inputAngle * 0.5;
+
+      // Output Shaft Rotation based on Gear & Clutch Slip Fault
+      let outputRPM = 0;
+      let outputOmega = 0;
+      if (currentGear === 'forward') {
+        let slipFactor = 1.0;
+        if (faultMode === 'clutch_slip') {
+          slipFactor = 0.38 + 0.22 * Math.sin(now * 9.5);
+        }
+        outputOmega = -inputOmega * 0.5 * slipFactor;
+        outputRPM = Math.round(engineRPM * 0.5 * slipFactor);
+      } else if (currentGear === 'reverse') {
+        let slipFactor = 1.0;
+        if (faultMode === 'clutch_slip') {
+          slipFactor = 0.38 + 0.22 * Math.sin(now * 9.5);
+        }
+        outputOmega = inputOmega * 0.5 * slipFactor;
+        outputRPM = Math.round(engineRPM * 0.5 * slipFactor);
+      }
+
+      outputAngle += dt * outputOmega;
+      outputShaftGroup.rotation.x = outputAngle;
+
+      // Propeller 3D Direction Arrows
+      propDirRingCW.visible = (currentGear === 'forward');
+      propDirRingCCW.visible = (currentGear === 'reverse');
+      if (currentGear === 'forward') propDirRingCW.rotation.x -= dt * 2.5;
+      if (currentGear === 'reverse') propDirRingCCW.rotation.x += dt * 2.5;
+
+      // 3. Dipstick Pull Animation
+      dipstickAnimT = THREE.MathUtils.lerp(dipstickAnimT, dipstickPulled ? 1 : 0, 0.12);
+      dipstickGroup.position.y = 2.75 + dipstickAnimT * 2.85;
+
+      // 4. Sump Oil Level & Thermal / Shock Visual Effects
+      const targetOilScale = faultMode === 'low_oil' ? 0.24 : 0.85;
+      sumpOilMesh.scale.y = THREE.MathUtils.lerp(sumpOilMesh.scale.y, targetOilScale, 0.08);
+
+      let targetTemp = 58 + (engineRPM - 700) / 140;
+      if (faultMode === 'clutch_slip' && currentGear !== 'neutral') targetTemp = 112;
+      else if (faultMode === 'low_oil') targetTemp = 118;
+      oilTemp = THREE.MathUtils.lerp(oilTemp, targetTemp, Math.min(1, deltaSec * 1.8));
+
+      // Clutch Slip Orange Glow & Sparks
+      const isSlipping = (faultMode === 'clutch_slip' && currentGear !== 'neutral');
+      clutchGlowMat.emissive.copy(colHotOrange);
+      clutchGlowMat.emissiveIntensity = isSlipping ? (0.85 + 0.35 * Math.sin(now * 16)) : 0;
+
+      for (let i = 0; i < sparkParticles.length; i++) {
+        const sp = sparkParticles[i];
+        if (isSlipping && isPlaying) {
+          sp.t = (sp.t + dt * sp.speed) % 1;
+          const r = 0.65 + sp.t * 1.1;
+          sp.mesh.position.set(
+            clutchPosX + (Math.random() - 0.5) * 0.18,
+            OUTPUT_Y + Math.cos(sp.angle + sp.t * 3) * r,
+            Math.sin(sp.angle + sp.t * 3) * r
+          );
+          sp.mat.opacity = (1 - sp.t) * 0.95;
+        } else {
+          sp.mat.opacity = 0;
+        }
+      }
+
+      // Slam Shifting Mechanical Jolt & Red Gear Shock Flash
+      if (slamShockTimer > 0) {
+        slamShockTimer = Math.max(0, slamShockTimer - deltaSec);
+        const intensity = slamShockTimer / 1.4;
+        gearboxRootGroup.position.x = (Math.random() - 0.5) * 0.22 * intensity;
+        gearboxRootGroup.position.y = (Math.random() - 0.5) * 0.18 * intensity;
+        gearShockMat.emissive.copy(colShockRed);
+        gearShockMat.emissiveIntensity = intensity * 1.6;
+      } else {
+        gearboxRootGroup.position.set(0, 0, 0);
+        if (faultMode === 'low_oil') {
+          gearShockMat.emissive.copy(colHotOrange);
+          gearShockMat.emissiveIntensity = 0.45;
+        } else {
+          gearShockMat.emissiveIntensity = 0;
+        }
+      }
+
+      // 5. Oil Cooler Fluid Particles
+      for (let i = 0; i < coolerParticles.length; i++) {
+        const cp = coolerParticles[i];
+        cp.t = (cp.t + dt * 0.55) % 1;
+        cp.mesh.position.copy(cp.curve.getPointAt(cp.t));
+      }
+
+      // 6. Update Live Telemetry HUD
+      updateTelemetryHUD(outputRPM);
+
+      // 7. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+
+      // 8. Smooth Camera Preset Lerp
+      if (camLerpActive) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLook, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.06) camLerpActive = false;
+      }
+    }
+
+    function updateTelemetryHUD(outputRPM) {
+      document.getElementById('hud-in-rpm').textContent = engineRPM.toLocaleString();
+      document.getElementById('hud-out-rpm').textContent = outputRPM.toLocaleString();
+
+      const dirEl = document.getElementById('hud-dir');
+      if (currentGear === 'forward') {
+        dirEl.textContent = '↻ עם השעון';
+        dirEl.className = 'text-[11px] text-emerald-300';
+      } else if (currentGear === 'reverse') {
+        dirEl.textContent = '↺ נגד השעון';
+        dirEl.className = 'text-[11px] text-amber-300';
+      } else {
+        dirEl.textContent = '⏹ מנותק';
+        dirEl.className = 'text-[11px] text-slate-400';
+      }
+
+      const tRound = Math.round(oilTemp);
+      const tempEl = document.getElementById('hud-temp');
+      const lvlEl = document.getElementById('hud-oil-lvl');
+      const cardOil = document.getElementById('card-oil');
+      tempEl.textContent = `${tRound}°C`;
+
+      if (tRound >= 95 || faultMode === 'low_oil') {
+        tempEl.className = 'text-sm font-extrabold text-red-400 tabular-nums';
+        cardOil.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else {
+        tempEl.className = 'text-sm font-extrabold text-emerald-300 tabular-nums';
+        cardOil.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      }
+
+      if (faultMode === 'low_oil') {
+        lvlEl.textContent = 'נמוך!';
+        lvlEl.className = 'text-xs font-extrabold text-red-400';
+      } else {
+        lvlEl.textContent = 'תקין';
+        lvlEl.className = 'text-xs font-bold text-emerald-300';
+      }
+    }
+
+    // =========================================================================
+    // 6. GEAR SELECTOR, FAULT SIMULATOR & DIPSTICK UI
+    // =========================================================================
+    function setGear(gear) {
+      // Check if user slam-shifts manually at high RPM
+      if (
+        ((currentGear === 'forward' && gear === 'reverse') || (currentGear === 'reverse' && gear === 'forward')) &&
+        engineRPM >= 2200
+      ) {
+        slamShockTimer = 1.4;
+        showBanner(
+          '💥',
+          'אזהרת שילוב מהיר מדי (Slam Shifting)!',
+          'יש להוריד לסל"ד סרק (700 RPM), לעצור 2–3 שניות בניוטרל, ורק אז לשלב הילוך נגדי! שילוב ישיר בסל"ד גבוה שובר שיניים וגוזר את המצמד.'
+        );
+      }
+
+      currentGear = gear;
+
+      // Update Gear Selector buttons
+      const bFwd = document.getElementById('btn-gear-fwd');
+      const bNeu = document.getElementById('btn-gear-neu');
+      const bRev = document.getElementById('btn-gear-rev');
+      const idleCls = 'gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-slate-800/85 border-slate-700 text-slate-300 hover:border-slate-500';
+
+      bFwd.className = gear === 'forward'
+        ? 'gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-emerald-500/25 border-emerald-400 text-emerald-200 shadow'
+        : idleCls;
+      bNeu.className = gear === 'neutral'
+        ? 'gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-sky-500/25 border-sky-400 text-sky-200 shadow'
+        : idleCls;
+      bRev.className = gear === 'reverse'
+        ? 'gear-btn py-2 px-1 rounded-xl text-xs font-extrabold border transition cursor-pointer bg-amber-500/25 border-amber-400 text-amber-200 shadow'
+        : idleCls;
+
+      // Update HUD Gear Card & Tip
+      const hudGear = document.getElementById('hud-gear');
+      const cardGear = document.getElementById('card-gear');
+      const tip = document.getElementById('hud-tip');
+
+      if (gear === 'forward') {
+        hudGear.textContent = 'קדימה (FWD)';
+        hudGear.className = 'text-sm sm:text-base font-extrabold text-emerald-300';
+        cardGear.className = 'md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-emerald-500/15 border-emerald-400/60 text-center transition-colors';
+        tip.textContent = 'בהילוך קדימה המצמד הקוני נועל את גלגל השיניים הקדמי לציר היציאה. יחס ההפחתה (2:1) מוריד את הסל"ד ומגדיל את המומנט למדחף.';
+      } else if (gear === 'neutral') {
+        hudGear.textContent = 'סרק (NEU)';
+        hudGear.className = 'text-sm sm:text-base font-extrabold text-sky-300';
+        cardGear.className = 'md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-sky-500/15 border-sky-400/60 text-center transition-colors';
+        tip.textContent = 'במצב סרק (Neutral) המצמד הקוני במרכז ומנותק משני גלגלי השיניים — גלגלי השיניים מסתובבים בחופשיות אך ציר המדחף עומד.';
+      } else {
+        hudGear.textContent = 'אחורה (REV)';
+        hudGear.className = 'text-sm sm:text-base font-extrabold text-amber-300';
+        cardGear.className = 'md:col-span-2 rounded-xl px-2.5 py-1.5 border bg-amber-500/15 border-amber-400/60 text-center transition-colors';
+        tip.textContent = 'בהילוך אחורה הכוח עובר דרך גלגל השיניים המתווך (הכתום - Idler Gear) שהופך את כיוון סיבוב ציר היציאה והמדחף!';
+      }
+    }
+
+    function showBanner(icon, title, desc) {
+      document.getElementById('banner-icon').textContent = icon;
+      document.getElementById('banner-title').textContent = title;
+      document.getElementById('banner-desc').textContent = desc;
+      document.getElementById('fault-banner').classList.remove('hidden');
+    }
+
+    function updateDipstickUI() {
+      const coat = document.getElementById('dipstick-oil-coat');
+      const lvl = document.getElementById('dip-level-text');
+      const col = document.getElementById('dip-color-text');
+      const diag = document.getElementById('dip-diag-text');
+
+      if (faultMode === 'low_oil') {
+        coat.style.height = '12%';
+        coat.style.background = 'linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%)';
+        lvl.textContent = 'נמוך קריטי! (מתחת ל-MIN)';
+        lvl.className = 'font-bold text-red-400';
+        col.textContent = 'כהה / שרוף (התחממות)';
+        col.className = 'font-bold text-red-300';
+        diag.textContent = 'חוסר שמן גיר גורם להתחממות מהירה ושחיקת גלגלי השיניים והמצמד. השלם שמן מתאים (ATF/SAE לפי יצרן) ואתר נזילה.';
+      } else if (faultMode === 'clutch_slip') {
+        coat.style.height = '56%';
+        coat.style.background = 'linear-gradient(180deg, #991b1b 0%, #450a0a 100%)';
+        lvl.textContent = 'תקין (בין MIN ל-MAX)';
+        lvl.className = 'font-bold text-emerald-300';
+        col.textContent = 'כהה עם ריח שרוף!';
+        col.className = 'font-bold text-amber-300';
+        diag.textContent = 'החלקת המצמד יוצרת חום קיצוני ושורפת את שמן הגיר. הורד סל"ד מיד ובדוק כיוון כבל שילוב ומצב המצמד.';
+      } else {
+        coat.style.height = '58%';
+        coat.style.background = 'linear-gradient(180deg, #ef4444 0%, #991b1b 100%)';
+        lvl.textContent = 'תקין (בין MIN ל-MAX)';
+        lvl.className = 'font-bold text-emerald-300';
+        col.textContent = 'אדום-צלול (ATF תקין)';
+        col.className = 'font-bold text-red-300';
+        diag.textContent = 'בגירים ימיים רבים בודקים מפלס מיד לאחר הדממת המנוע או בסרק (לפי הוראות יצרן), ללא הברגת הפקק.';
+      }
+    }
+
+    function setFaultMode(mode) {
+      faultMode = mode;
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      if (mode === 'normal') {
+        document.getElementById('fault-banner').classList.add('hidden');
+      } else if (mode === 'clutch_slip') {
+        if (currentGear === 'neutral') setGear('forward');
+        showBanner(
+          '🔥',
+          'תקלה: החלקת מצמד קוני (Clutch Slipping)',
+          'המנוע מסתובב מהר אך ציר המדחף מפגר ומחליק עם חיכוך וניצוצות על המצמד הקוני! טמפ\' שמן הגיר מזנקת. סיבות: שחיקה, שמן לא מתאים או כבל שילוב לא מכוון.'
+        );
+      } else if (mode === 'low_oil') {
+        showBanner(
+          '🛢️',
+          'תקלה: חוסר שמן גיר (Low Gearbox Oil)',
+          'מפלס השמן באגן הגיר צנח מתחת ל-MIN (בדוק במדיד!). הגיר מתחמם במהירות וגלגלי השיניים בסכנת שחיקה. פעולת סקיפר: הורד עומס, בדוק נזילות ומצנן שמן והשלם שמן.'
+        );
+      } else if (mode === 'slam_shift') {
+        engineRPM = 2600;
+        document.getElementById('rpm-slider').value = 2600;
+        document.getElementById('rpm-display').textContent = '2,600 RPM';
+        setGear(currentGear === 'forward' ? 'reverse' : 'forward');
+      }
+
+      updateDipstickUI();
+    }
+
+    function toggleDipstick(force) {
+      dipstickPulled = (typeof force === 'boolean') ? force : !dipstickPulled;
+      document.getElementById('dipstick-btn-text').textContent = dipstickPulled
+        ? 'החזר מדיד שמן למקום'
+        : 'בדוק מדיד שמן גיר (Dipstick)';
+      document.getElementById('dipstick-modal').classList.toggle('hidden', !dipstickPulled);
+      updateDipstickUI();
+    }
+
+    function setCameraPreset(pos, look) {
+      camTargetPos.set(...pos);
+      camTargetLook.set(...look);
+      camLerpActive = true;
+    }
+
+    function initControlsUI() {
+      document.getElementById('btn-gear-fwd').addEventListener('click', () => setGear('forward'));
+      document.getElementById('btn-gear-neu').addEventListener('click', () => setGear('neutral'));
+      document.getElementById('btn-gear-rev').addEventListener('click', () => setGear('reverse'));
+
+      document.getElementById('rpm-slider').addEventListener('input', (e) => {
+        engineRPM = parseInt(e.target.value, 10);
+        document.getElementById('rpm-display').textContent = `${engineRPM.toLocaleString()} RPM`;
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(2)}x`;
+      });
+
+      document.getElementById('btn-dipstick').addEventListener('click', () => toggleDipstick());
+      document.getElementById('btn-close-dipstick').addEventListener('click', () => toggleDipstick(false));
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+      document.getElementById('btn-fix-fault').addEventListener('click', () => setFaultMode('normal'));
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        housingShellMesh.material = showCutaway ? mats.housingCutaway : mats.housingSolid;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      // Camera Presets
+      document.getElementById('btn-cam-overview').addEventListener('click', () => setCameraPreset([0.8, 4.2, 13.5], [-0.2, 0.5, 0]));
+      document.getElementById('btn-cam-clutch').addEventListener('click', () => setCameraPreset([0.1, 1.4, 6.2], [0.1, 0.2, 0]));
+      document.getElementById('btn-cam-cooler').addEventListener('click', () => setCameraPreset([1.2, 2.8, -7.8], [0.2, 1.0, -2.1]));
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildGearbox();
+      initControlsUI();
+      updateDipstickUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
