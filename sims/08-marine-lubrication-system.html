@@ -1252,7 +1252,7 @@
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      const deltaSec = Math.max(0, Math.min((now - lastTime) / 1000, 0.1)); // never negative (first rAF timestamp can precede lastTime)
       lastTime = now;
 
       updateSimulation(deltaSec);
