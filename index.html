@@ -1,77 +1,608 @@
 <!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>מעבדת סקיפר 3D</title>
-  <link rel="stylesheet" href="assets/style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מעבדת מכונאות ימית 3D | הכנה למבחן משיט 30/60</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Heebo for crisp Hebrew + technical Latin -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Heebo', 'sans-serif'],
+          },
+          colors: {
+            navy: {
+              950: '#07111e',
+              900: '#0b1829',
+              800: '#0d1b2a',
+              700: '#162a42',
+            },
+            marine: {
+              cyan: '#00d4ff',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html {
+      scroll-behavior: smooth;
+    }
+    body {
+      background: radial-gradient(circle at 50% 0%, #102540 0%, #0a1626 42%, #07111e 100%);
+      background-attachment: fixed;
+      color: #f1f5f9;
+      min-height: 100vh;
+    }
+
+    /* Subtle maritime blueprint grid overlay */
+    .bg-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(0, 212, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 212, 255, 0.035) 1px, transparent 1px);
+      background-size: 40px 40px;
+    }
+
+    /* Glassmorphism card styling */
+    .glass-card {
+      background: rgba(13, 27, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .glass-card:hover {
+      border-color: rgba(0, 212, 255, 0.42);
+      box-shadow: 0 14px 36px rgba(0, 212, 255, 0.12);
+    }
+
+    /* Toast animation */
+    #toast {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+  </style>
 </head>
-<body>
-  <div class="wrap">
-    <header class="hero">
-      <h1 id="title">מעבדת סקיפר 3D</h1>
-      <p>לימוד מכונאות ימית דרך סימולציות תלת־ממדיות: מסובבים, מפעילים תקלות, ומבינים.</p>
-      <div class="exam-strip" id="exam"></div>
+<body class="font-sans antialiased bg-grid-pattern selection:bg-cyan-400/30 selection:text-cyan-200">
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-4">
+    <div class="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-slate-900/95 border border-cyan-400/60 text-cyan-100 text-sm font-semibold shadow-2xl shadow-cyan-500/20 backdrop-blur-md">
+      <svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7" />
+      </svg>
+      <span id="toast-message">הקישור הועתק להטמעה ב-Google Sites!</span>
+    </div>
+  </div>
+
+  <!-- Main Wrapper -->
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+
+    <!-- HERO SECTION -->
+    <header class="relative overflow-hidden rounded-3xl glass-card p-6 sm:p-10 mb-8">
+      <!-- Decorative cyan glow -->
+      <div class="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-cyan-500/15 blur-3xl"></div>
+      <div class="pointer-events-none absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-emerald-500/10 blur-3xl"></div>
+
+      <div class="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
+        <!-- Title & Icon -->
+        <div class="flex items-start gap-4 sm:gap-5 max-w-3xl">
+          <!-- Maritime Compass + Gear SVG Icon -->
+          <div class="shrink-0 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center shadow-lg shadow-cyan-500/10">
+            <svg class="w-9 h-9 sm:w-10 sm:h-10 text-cyan-300" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <!-- Outer Gear Ring -->
+              <circle cx="32" cy="32" r="22" stroke="currentColor" stroke-width="2.5" stroke-dasharray="6 4" opacity="0.85" />
+              <circle cx="32" cy="32" r="15" stroke="#00d4ff" stroke-width="2" />
+              <!-- Compass Star Needle -->
+              <polygon points="32,12 36,32 32,29 28,32" fill="#00d4ff" />
+              <polygon points="32,52 28,32 32,35 36,32" fill="#94a3b8" />
+              <circle cx="32" cy="32" r="3" fill="#f8fafc" />
+            </svg>
+          </div>
+
+          <div>
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-bold mb-2.5">
+              <span>⚓</span>
+              <span>פורטל למידה תלת-מימדי אינטראקטיבי</span>
+            </div>
+            <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight">
+              מעבדת מכונאות ימית <span class="text-cyan-400">3D</span>
+              <span class="block sm:inline text-slate-300 font-bold text-xl sm:text-3xl sm:mr-2">| הכנה למבחן משיט 30/60</span>
+            </h1>
+            <p class="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">
+              סימולציות תלת-מימדיות אינטראקטיביות (Three.js) ללימוד מעמיק של כל מערכות הספינה ואיתור תקלות בלב ים — מותאם במלואו לסילבוס מבחן <strong class="text-white">מכונאות, חשמל ובקרת נזקים</strong>.
+            </p>
+          </div>
+        </div>
+
+        <!-- Live Dynamic Progress Card -->
+        <div class="lg:w-80 shrink-0 rounded-2xl bg-slate-950/65 border border-slate-700/60 p-4 sm:p-5">
+          <div class="flex items-center justify-between text-xs font-bold mb-2">
+            <span class="text-slate-300">התקדמות בניית המעבדה</span>
+            <span id="progress-percent" class="text-cyan-300 tabular-nums">0%</span>
+          </div>
+          <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden border border-slate-700/80 mb-2.5">
+            <div id="progress-bar" class="h-full rounded-full bg-gradient-to-l from-cyan-400 to-emerald-400 transition-all duration-500" style="width: 0%;"></div>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span id="progress-text" class="text-emerald-300 font-bold">טוען...</span>
+            <span id="upcoming-text" class="text-amber-300/90 font-medium"></span>
+          </div>
+        </div>
+      </div>
     </header>
 
-    <main class="grid" id="divisions"></main>
+    <!-- COLLAPSIBLE GOOGLE SITES EMBED GUIDE -->
+    <section class="mb-7 rounded-2xl glass-card overflow-hidden border-cyan-500/25">
+      <button id="toggle-guide-btn" type="button" class="w-full flex items-center justify-between gap-3 px-5 py-3.5 text-right hover:bg-slate-800/40 transition cursor-pointer">
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-300 text-sm">🌐</span>
+          <span class="text-sm sm:text-base font-bold text-white">מדריך הטמעה מהיר ב-Google Sites</span>
+          <span class="hidden sm:inline-block text-xs text-slate-400 font-normal">(לחץ לפתיחת הוראות קצרות)</span>
+        </div>
+        <svg id="guide-chevron" class="w-5 h-5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
 
-    <footer>
-      מאגר הסימולציות של הפורטל. כל סימולציה זמינה בכתובת נפרדת להטמעה ב-Google Sites.
+      <div id="guide-content" class="hidden px-5 pb-5 pt-1 border-t border-slate-700/50 text-xs sm:text-sm text-slate-300 space-y-2.5">
+        <ol class="list-decimal list-inside space-y-1.5 leading-relaxed">
+          <li>בחר את המודול הרצוי למטה ולחץ על כפתור <strong class="text-cyan-300">"העתק קישור להטמעה"</strong>.</li>
+          <li>בעורך של <strong class="text-white">Google Sites</strong>, לחץ בתפריט הצד על <strong class="text-white">הוספה (Insert) ← הטמעה (Embed) ← לפי כתובת אתר (By URL)</strong>.</li>
+          <li>הדבק את הקישור, בחר בתצוגת <strong class="text-white">דף מלא (Whole page)</strong>, ומתח את המסגרת לרוחב מלא ולגובה מומלץ של כ-<code class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300" dir="ltr">650px</code>.</li>
+        </ol>
+        <p class="text-xs text-slate-400 pt-1">
+          כתובת הבסיס של הסימולציות: <code class="text-cyan-300/90" dir="ltr">https://pninarch-maker.github.io/skipper-3d-lab/sims/</code>
+        </p>
+      </div>
+    </section>
+
+    <!-- FILTER TABS & LIVE SEARCH BAR -->
+    <section class="mb-8 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Division Filter Tabs -->
+        <div id="filter-tabs" class="flex flex-wrap items-center gap-2">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Search Input -->
+        <div class="relative w-full lg:w-80 shrink-0">
+          <input
+            id="search-input"
+            type="text"
+            placeholder="חיפוש מכונה בעברית או באנגלית..."
+            class="w-full rounded-2xl bg-slate-900/80 border border-slate-700/80 focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 text-sm text-white placeholder-slate-400 pr-10 pl-4 py-2.5 outline-none transition"
+          />
+          <svg class="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODULES CONTAINER (Grouped by Division) -->
+    <main id="modules-container" class="space-y-10">
+      <!-- Populated dynamically by JS -->
+    </main>
+
+    <!-- Empty Search State -->
+    <div id="empty-state" class="hidden text-center py-16 glass-card rounded-3xl">
+      <div class="text-4xl mb-3">🔍</div>
+      <h3 class="text-lg font-bold text-white mb-1">לא נמצאו מודולים תואמים</h3>
+      <p class="text-sm text-slate-400">נסה מילת חיפוש אחרת בעברית או באנגלית, או בחר "הכל" בסינון החטיבות.</p>
+    </div>
+
+    <!-- FOOTER -->
+    <footer class="mt-14 pt-6 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs sm:text-sm text-slate-400">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400">⚓</span>
+        <span>מעבדת מכונאות ימית 3D • הכנה למבחן משיט 30/60</span>
+      </div>
+
+      <a
+        href="https://github.com/pninarch-maker/skipper-3d-lab"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/70 hover:border-cyan-400/50 text-slate-200 transition"
+      >
+        <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24">
+          <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/>
+        </svg>
+        <span dir="ltr">pninarch-maker/skipper-3d-lab</span>
+      </a>
     </footer>
   </div>
 
-  <script src="assets/catalog.js"></script>
   <script>
-    (function () {
-      var c = window.CATALOG;
-      document.getElementById("title").textContent = c.title;
-      document.title = c.title;
+    // =========================================================================
+    // CONFIGURATION & MODULES DATA (Flip status to 'ready' only after sims/<file> is uploaded to the repo)
+    // =========================================================================
+    const BASE_URL = 'https://pninarch-maker.github.io/skipper-3d-lab/sims/';
 
-      var exam = document.getElementById("exam");
-      [c.exam.durationMin + " דקות מבחן", "5 חטיבות", countModules(c) + " מכונות", c.exam.note]
-        .forEach(function (t) {
-          var s = document.createElement("span");
-          s.className = "pill";
-          s.textContent = t;
-          exam.appendChild(s);
-        });
+    const DIVISIONS = [
+      { id: 'all', label: 'הכל', fullTitle: 'כל המודולים' },
+      { id: 1, label: '1. מנועים', fullTitle: 'חטיבה 1: מנועי בעירה פנימית (ליבת המבחן)' },
+      { id: 2, label: '2. מערכות תומכות', fullTitle: 'חטיבה 2: מערכות תומכות מנוע' },
+      { id: 3, label: '3. הנעה ותמסורת', fullTitle: 'חטיבה 3: מערכת ההנעה והתמסורת' },
+      { id: 4, label: '4. משאבות ועזר', fullTitle: 'חטיבה 4: משאבות ומערכות עזר בספינה' },
+      { id: 5, label: '5. חשמל וקורוזיה', fullTitle: 'חטיבה 5: מכונות חשמל והגנה מקורוזיה' }
+    ];
 
-      var root = document.getElementById("divisions");
-      c.divisions.forEach(function (d) {
-        var card = document.createElement("section");
-        card.className = "card";
-        var h = document.createElement("h2");
-        h.textContent = d.icon + " " + d.name;
-        card.appendChild(h);
-        var ul = document.createElement("ul");
-        d.modules.forEach(function (m) {
-          var li = document.createElement("li");
-          var label;
-          if (m.status === "ready") {
-            label = document.createElement("a");
-            label.href = "sims/" + m.file;
-            label.target = "_blank";
-            label.rel = "noopener";
-          } else {
-            label = document.createElement("span");
-          }
-          label.textContent = m.id + " · " + m.name;
-          var tag = document.createElement("span");
-          tag.className = "tag " + m.status;
-          tag.textContent = m.status === "ready" ? "זמין" : "בקרוב";
-          li.appendChild(label);
-          li.appendChild(tag);
-          ul.appendChild(li);
+    const MODULES = [
+      // Division 1: מנועי בעירה פנימית
+      {
+        num: '01',
+        division: 1,
+        file: '01-diesel-5cyl.html',
+        titleHe: 'מנוע דיזל 4 פעימות (5 צילינדרים בטור)',
+        titleEn: '4-Stroke Inline-5 Marine Diesel',
+        desc: 'סדר הצתה 1-2-4-5-3, גל ארכובה, בוכנות וטלמטריה בזמן אמת',
+        status: 'upcoming'
+      },
+      {
+        num: '02',
+        division: 1,
+        file: '02-petrol-2stroke.html',
+        titleHe: 'מנוע בנזין 2 פעימות (חיצון)',
+        titleEn: '2-Stroke Outboard Petrol',
+        desc: 'שסתום עלים, בית ארכובה אטום, תעלת שטיפה ותקלות פלאג/שמן 2T',
+        status: 'upcoming'
+      },
+      {
+        num: '03',
+        division: 1,
+        file: '03-4stroke-timing-belt.html',
+        titleHe: 'מנוע 4 פעימות + רצועת טיימינג ושסתומים',
+        titleEn: '4-Stroke Diesel/Petrol & Timing Belt',
+        desc: 'החלפה חיה דיזל/בנזין, יחס 2:1, גל זיזים, נדנדים וקריעת רצועה',
+        status: 'upcoming'
+      },
+      {
+        num: '04',
+        division: 1,
+        file: '04-diesel-2stroke-blower.html',
+        titleHe: 'מנוע דיזל 2 פעימות + מפוח (Roots Blower)',
+        titleEn: '2-Stroke Diesel & Scavenging Blower',
+        desc: 'שטיפה חד-כיוונית, שסתום פליטה עילי, משאבת הזרקה ומרסס בלחץ גבוה',
+        status: 'upcoming'
+      },
+      {
+        num: '05',
+        division: 1,
+        file: '05-petrol-bilge-blower.html',
+        titleHe: "בטיחות מנוע בנזין פנימי ומאוורר בילג'",
+        titleEn: 'Inboard Petrol Safety & Bilge Blower',
+        desc: 'אדי בנזין כבדים, חוק 4 הדקות, מעכב להבה וסכנת ניצוץ בסטרטר',
+        status: 'upcoming'
+      },
+
+      // Division 2: מערכות תומכות מנוע
+      {
+        num: '06',
+        division: 2,
+        file: '06-diesel-fuel-system.html',
+        titleHe: 'מערכת הדלק וניקוז אוויר',
+        titleEn: 'Diesel Fuel System & Air Bleeding',
+        desc: 'מיכל, מפריד מים, משאבת עזר, מסננים ותרגול ניקוז אוויר שלב-אחר-שלב',
+        status: 'upcoming'
+      },
+      {
+        num: '07',
+        division: 2,
+        file: '07-marine-cooling-systems.html',
+        titleHe: 'מערכות קירור ימיות',
+        titleEn: 'Direct, Closed (Heat Exchanger) & Keel Cooling',
+        desc: 'קירור סגור/ישיר/קוער, משאבת אימפלר מגומי, טרמוסטט וברך פליטה',
+        status: 'upcoming'
+      },
+      {
+        num: '08',
+        division: 2,
+        file: '08-marine-lubrication-system.html',
+        titleHe: 'מערכת השימון ומדיד השמן',
+        titleEn: 'Marine Lubrication System & Dipstick',
+        desc: 'משאבת שמן, שסתום מעקף, לחץ שמן וזיהוי "טחינה" או סולר במדיד',
+        status: 'upcoming'
+      },
+
+      // Division 3: מערכת ההנעה והתמסורת
+      {
+        num: '09',
+        division: 3,
+        file: '09-marine-gearbox.html',
+        titleHe: 'תיבת הילוכים ימית (גיר ימי)',
+        titleEn: 'Marine Gearbox (F-N-R)',
+        desc: 'מצמד קוני, הפחתת סל"ד, גלגל שיניים מתווך לאחורה ומצנן שמן',
+        status: 'upcoming'
+      },
+      {
+        num: '10',
+        division: 3,
+        file: '10-shaft-saildrive-cavitation.html',
+        titleHe: 'ציר מדחף, ברך (Saildrive) וקוויטציה',
+        titleEn: 'Shaft, Stuffing Box, Saildrive & Cavitation',
+        desc: 'קופסת אטימה, אטם Saildrive, מדחף מתקפל, כיול קווי ותופעת הקוויטציה',
+        status: 'upcoming'
+      },
+
+      // Division 4: משאבות ומערכות עזר בספינה
+      {
+        num: '11',
+        division: 4,
+        file: '11-bilge-pumps-damage-control.html',
+        titleHe: 'משאבות שיפולים ובקרת נזקים',
+        titleEn: 'Bilge Pumps & Damage Control',
+        desc: 'משאבה צנטריפוגלית, מפסק מצוף, משאבת יד, קשת מניעת סיפון ופקקי עץ',
+        status: 'upcoming'
+      },
+      {
+        num: '12',
+        division: 4,
+        file: '12-freshwater-hydrophore-boiler.html',
+        titleHe: 'מערכת מי שתייה (הידרופור ובוילר)',
+        titleEn: 'Freshwater Hydrophore & Dual Boiler',
+        desc: 'משאבת לחץ, מיכל התפשטות, פרסוסטט ודוד חימום כפול (מנוע + 220V)',
+        status: 'upcoming'
+      },
+      {
+        num: '13',
+        division: 4,
+        file: '13-steering-systems.html',
+        titleHe: 'מערכות היגוי והגה חירום',
+        titleEn: 'Mechanical, Hydraulic & Emergency Steering',
+        desc: 'כבלים ורבע גזרה מול משאבה ובוכנה הידראולית והתקנת הגה חירום',
+        status: 'upcoming'
+      },
+
+      // Division 5: מכונות חשמל והגנה מקורוזיה
+      {
+        num: '14',
+        division: 5,
+        file: '14-electrical-batteries-220v.html',
+        titleHe: 'טעינה, מצברים ומתח חילופין (12V/220V)',
+        titleEn: 'Charging, Batteries, Generator & Shore Power',
+        desc: 'אלטרנטור, חיבור טורי/מקבילי, מפסק 1-2-Both, גנרטור, ממיר וחשמל חוף',
+        status: 'upcoming'
+      },
+      {
+        num: '15',
+        division: 5,
+        file: '15-cathodic-protection-lightning.html',
+        titleHe: 'הגנה קטודית (אנודות אבץ) והארקת ברקים',
+        titleEn: 'Cathodic Protection & Lightning Grounding',
+        desc: 'קורוזיה גלוונית, אנודות אבץ על ציר/מדחף ומסלול הארקת ברקים מהתורן',
+        status: 'upcoming'
+      }
+    ];
+
+    // =========================================================================
+    // STATE & DOM REFERENCES
+    // =========================================================================
+    let activeDivision = 'all';
+    let searchQuery = '';
+    let toastTimeout = null;
+
+    const filterTabsEl = document.getElementById('filter-tabs');
+    const searchInputEl = document.getElementById('search-input');
+    const modulesContainerEl = document.getElementById('modules-container');
+    const emptyStateEl = document.getElementById('empty-state');
+
+    // =========================================================================
+    // PROGRESS BAR CALCULATION
+    // =========================================================================
+    function updateProgress() {
+      const total = MODULES.length;
+      const readyCount = MODULES.filter((m) => m.status === 'ready').length;
+      const upcomingCount = total - readyCount;
+      const pct = Math.round((readyCount / total) * 100);
+
+      document.getElementById('progress-percent').textContent = `${pct}%`;
+      document.getElementById('progress-bar').style.width = `${pct}%`;
+      document.getElementById('progress-text').textContent = `${readyCount} מתוך ${total} סימולציות פעילות`;
+      document.getElementById('upcoming-text').textContent = upcomingCount > 0 ? `${upcomingCount} בבנייה` : 'הושלם במלואו!';
+    }
+
+    // =========================================================================
+    // RENDER FILTER TABS
+    // =========================================================================
+    function renderFilterTabs() {
+      filterTabsEl.innerHTML = '';
+      DIVISIONS.forEach((div) => {
+        const isActive = activeDivision === div.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = div.label;
+        btn.className = isActive
+          ? 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20 transition cursor-pointer'
+          : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900/75 text-slate-300 border border-slate-700/70 hover:border-cyan-400/50 hover:text-white transition cursor-pointer';
+
+        btn.addEventListener('click', () => {
+          activeDivision = div.id;
+          renderFilterTabs();
+          renderModules();
         });
-        card.appendChild(ul);
-        root.appendChild(card);
+        filterTabsEl.appendChild(btn);
+      });
+    }
+
+    // =========================================================================
+    // CLIPBOARD COPY + TOAST NOTIFICATION (iFrame-safe)
+    // =========================================================================
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2600);
+    }
+
+    function copyEmbedUrl(filename) {
+      const fullUrl = BASE_URL + filename;
+      try {
+        const tempInput = document.createElement('textarea');
+        tempInput.value = fullUrl;
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+        showToast('הקישור הועתק להטמעה ב-Google Sites!');
+      } catch (err) {
+        showToast('לא ניתן להעתיק אוטומטית — פתח את המודול והעתק מהדפדפן');
+      }
+    }
+
+    // =========================================================================
+    // RENDER MODULE CARDS GROUPED BY DIVISION
+    // =========================================================================
+    function renderModules() {
+      const q = searchQuery.trim().toLowerCase();
+
+      const filtered = MODULES.filter((m) => {
+        const matchesDiv = activeDivision === 'all' || m.division === activeDivision;
+        if (!matchesDiv) return false;
+        if (!q) return true;
+        return (
+          m.titleHe.toLowerCase().includes(q) ||
+          m.titleEn.toLowerCase().includes(q) ||
+          m.desc.toLowerCase().includes(q) ||
+          m.num.includes(q)
+        );
       });
 
-      function countModules(cat) {
-        return cat.divisions.reduce(function (n, d) { return n + d.modules.length; }, 0);
+      modulesContainerEl.innerHTML = '';
+
+      if (filtered.length === 0) {
+        emptyStateEl.classList.remove('hidden');
+        return;
       }
-    })();
+      emptyStateEl.classList.add('hidden');
+
+      // Group filtered modules by division id
+      const divIds = [...new Set(filtered.map((m) => m.division))];
+
+      divIds.forEach((divId) => {
+        const divMeta = DIVISIONS.find((d) => d.id === divId);
+        const divModules = filtered.filter((m) => m.division === divId);
+
+        const section = document.createElement('section');
+        section.innerHTML = `
+          <div class="flex items-center justify-between gap-3 mb-4 pb-2 border-b border-slate-800/90">
+            <h2 class="text-base sm:text-xl font-extrabold text-white flex items-center gap-2.5">
+              <span class="w-2 h-6 rounded-full bg-cyan-400 inline-block"></span>
+              <span>${divMeta ? divMeta.fullTitle : ''}</span>
+            </h2>
+            <span class="text-xs font-semibold text-slate-400">${divModules.length} מודולים</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        `;
+
+        const grid = section.querySelector('.grid');
+
+        divModules.forEach((m) => {
+          const isReady = m.status === 'ready';
+          const card = document.createElement('article');
+          card.className = `glass-card rounded-2xl p-5 flex flex-col justify-between ${isReady ? '' : 'opacity-80'}`;
+
+          const statusPill = isReady
+            ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 border border-emerald-400/45 text-emerald-300">
+                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>פעיל
+               </span>`
+            : `<span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 border border-amber-400/45 text-amber-300">
+                 <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>בבנייה
+               </span>`;
+
+          const primaryAction = isReady
+            ? `<a href="sims/${m.file}" class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 transition">
+                 <span>פתח סימולציה 3D</span>
+                 <svg class="w-4 h-4 rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                 </svg>
+               </a>`
+            : `<button type="button" disabled class="flex-1 inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-slate-800/80 border border-slate-700/80 text-slate-400 font-bold text-sm cursor-not-allowed">
+                 <span>בפיתוח</span>
+               </button>`;
+
+          card.innerHTML = `
+            <div>
+              <!-- Top Badges Row -->
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-1 rounded-lg bg-slate-900/90 border border-slate-700/80 text-cyan-300 text-xs font-extrabold tabular-nums" dir="ltr">#${m.num}</span>
+                ${statusPill}
+              </div>
+
+              <!-- Titles & Description -->
+              <h3 class="text-base sm:text-lg font-extrabold text-white leading-snug mb-1">${m.titleHe}</h3>
+              <p class="text-xs font-medium text-cyan-300/80 mb-3" dir="ltr" style="text-align: right;">${m.titleEn}</p>
+              <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">${m.desc}</p>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 pt-3 border-t border-slate-800/80">
+              ${primaryAction}
+              <button
+                type="button"
+                data-copy="${m.file}"
+                title="העתק קישור להטמעה ב-Google Sites"
+                class="copy-btn shrink-0 p-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/60 text-slate-300 hover:text-cyan-300 transition cursor-pointer"
+              >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                </svg>
+              </button>
+            </div>
+          `;
+
+          grid.appendChild(card);
+        });
+
+        modulesContainerEl.appendChild(section);
+      });
+
+      // Attach copy listeners
+      document.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', () => copyEmbedUrl(btn.dataset.copy));
+      });
+    }
+
+    // =========================================================================
+    // INIT EVENT LISTENERS
+    // =========================================================================
+    searchInputEl.addEventListener('input', (e) => {
+      searchQuery = e.target.value;
+      renderModules();
+    });
+
+    const guideBtn = document.getElementById('toggle-guide-btn');
+    const guideContent = document.getElementById('guide-content');
+    const guideChevron = document.getElementById('guide-chevron');
+    guideBtn.addEventListener('click', () => {
+      const isHidden = guideContent.classList.toggle('hidden');
+      guideChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    // Initial render
+    updateProgress();
+    renderFilterTabs();
+    renderModules();
   </script>
 </body>
 </html>
