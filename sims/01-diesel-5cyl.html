@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מנוע דיזל ימי 4 פעימות – 5 צילינדרים</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo + Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js & OrbitControls (Reliable CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #16263b 0%, #0b1320 65%, #060a12 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Glassmorphism panels */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.25);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      padding: 3px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    /* Stroke badge transitions */
+    .stroke-badge {
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Right Control Panel (RTL) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse Toggle -->
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-lg">⚙️</span>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-white leading-tight">מנוע דיזל ימי 4 פעימות</h1>
+          <p class="text-[11px] text-sky-300/90 font-medium">5 צילינדרים בטור • סימולציה תלת-מימדית</p>
+        </div>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Collapsible Body -->
+    <div id="panel-body" class="mt-3.5 space-y-3">
+      <!-- Play / Pause & Reset Camera -->
+      <div class="grid grid-cols-2 gap-2">
+        <button id="btn-play-pause" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm shadow-lg shadow-sky-500/20 transition cursor-pointer">
+          <span id="play-icon">⏸</span>
+          <span id="play-text">השהה</span>
+        </button>
+        <button id="btn-reset-cam" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 font-medium text-sm border border-slate-600/50 transition cursor-pointer">
+          <span>🎥</span>
+          <span>איפוס מצלמה</span>
+        </button>
+      </div>
+
+      <!-- Speed / RPM Slider -->
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="flex items-center justify-between text-xs mb-1.5">
+          <span class="text-slate-300 font-medium">מהירות סיבוב / הילוך איטי</span>
+          <span id="rpm-display" class="text-sky-300 font-bold tabular-nums">60 סל"ד</span>
+        </div>
+        <input id="speed-slider" type="range" min="0.05" max="3.0" step="0.05" value="0.65" />
+        <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+          <span>הילוך איטי מאוד</span>
+          <span>מהיר</span>
+        </div>
+      </div>
+
+      <!-- Toggles -->
+      <div class="space-y-2">
+        <label class="flex items-center justify-between bg-slate-900/50 hover:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/40 cursor-pointer transition">
+          <span class="text-xs font-medium text-slate-200">חתך שקוף (בלוק מנוע)</span>
+          <input id="toggle-cutaway" type="checkbox" checked class="w-4 h-4 accent-sky-400 cursor-pointer" />
+        </label>
+
+        <label class="flex items-center justify-between bg-slate-900/50 hover:bg-slate-800/60 px-3 py-2 rounded-xl border border-slate-700/40 cursor-pointer transition">
+          <span class="text-xs font-medium text-slate-200">תוויות חלקים תלת-מימד</span>
+          <input id="toggle-labels" type="checkbox" checked class="w-4 h-4 accent-sky-400 cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Color Legend -->
+      <div class="pt-2 border-t border-slate-700/50">
+        <p class="text-[11px] text-slate-400 font-semibold mb-1.5">מקרא פעימות (מחזור 720°):</p>
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]"></span>
+            <span class="text-slate-200">יניקה (0°–180°)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_6px_#fbbf24]"></span>
+            <span class="text-slate-200">דחיסה (180°–360°)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-[0_0_6px_#f97316]"></span>
+            <span class="text-slate-200">עבודה / הצתה</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
+            <span class="text-slate-200">פליטה (540°–720°)</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-[10px] text-slate-400 text-center pt-1">
+        גרור לסיבוב • גלגל לזום • קליק ימני להזזה
+      </p>
+    </div>
+  </aside>
+
+  <!-- Bottom Live 5-Cylinder Telemetry Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[95vw] max-w-4xl rounded-2xl px-3.5 py-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs border-b border-slate-700/50 pb-1.5">
+      <div class="flex items-center gap-2">
+        <span class="text-slate-400">סדר הצתה:</span>
+        <span class="px-2 py-0.5 rounded-md bg-orange-500/20 border border-orange-400/40 text-orange-300 font-bold tracking-wider" dir="ltr">1 - 2 - 4 - 5 - 3</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-slate-400">זווית גל ארכובה:</span>
+        <span id="crank-angle-display" class="px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/40 text-sky-300 font-bold tabular-nums w-16 text-center" dir="ltr">0°</span>
+      </div>
+    </div>
+
+    <!-- 5 Cylinder Live Status Cards -->
+    <div id="telemetry-grid" class="grid grid-cols-5 gap-1.5 sm:gap-2.5">
+      <!-- Populated dynamically by JS -->
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. ENGINE CONSTANTS & KINEMATICS CONFIGURATION
+    // =========================================================================
+    const NUM_CYLINDERS = 5;
+    const CYL_SPACING = 2.6;            // Distance between cylinder centers along X
+    const CRANK_RADIUS = 0.85;          // Throw radius (R)
+    const ROD_LENGTH = 2.85;            // Connecting rod length (L)
+    const PISTON_HEIGHT = 1.05;
+    const PISTON_RADIUS = 0.88;
+    const LINER_RADIUS = 0.96;
+
+    // Classic 5-cylinder 4-stroke firing order: 1-2-4-5-3 (144° apart in 720° cycle)
+    // Phase offset in degrees for each cylinder (index 0 = Cyl 1 ... index 4 = Cyl 5)
+    // Cyl 1: 0°, Cyl 2: 144°, Cyl 4: 288°, Cyl 5: 432°, Cyl 3: 576°
+    const CYLINDER_PHASES_DEG = [0, 144, 576, 288, 432];
+
+    // Calculated TDC / BDC vertical coordinates
+    const TDC_WRIST_Y = CRANK_RADIUS + ROD_LENGTH;
+    const BDC_WRIST_Y = ROD_LENGTH - CRANK_RADIUS;
+    const PISTON_CROWN_OFFSET = 0.55;   // Wrist pin to top of piston crown
+    const HEAD_BOTTOM_Y = TDC_WRIST_Y + PISTON_CROWN_OFFSET + 0.32; // Clearance volume at TDC
+
+    // =========================================================================
+    // 2. SIMULATION STATE
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 0.65;         // Controlled by slider
+    let globalAngleDeg = 0;             // 0 to 720 degrees
+    let showCutaway = true;             // true = transparent cutaway, false = solid-translucent block
+    let showLabels = true;
+
+    // Three.js core objects
+    let scene, camera, renderer, controls;
+    let crankshaftGroup, blockHousingGroup;
+    const cylinders = [];               // Stores references to animated meshes per cylinder
+    const labelTargets = [];            // 3D anchor points for HTML labels
+
+    // =========================================================================
+    // 3. INITIALIZE SCENE, CAMERA, LIGHTING & CONTROLS
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      // Subtle marine-slate fog for depth
+      scene.fog = new THREE.FogExp2(0x0b1320, 0.018);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(-10.5, 6.2, 13.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.15;
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0.3, 2.2, 0);
+      controls.minDistance = 5;
+      controls.maxDistance = 32;
+      controls.maxPolarAngle = Math.PI * 0.85;
+
+      // Balanced Marine Studio Lighting
+      const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.7);
+      scene.add(ambientLight);
+
+      const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x1e293b, 0.65);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+      keyLight.position.set(10, 16, 12);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+      fillLight.position.set(-12, 8, -10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf59e0b, 0.35);
+      rimLight.position.set(0, -6, 8);
+      scene.add(rimLight);
+
+      // Subtle engineering grid floor
+      const gridHelper = new THREE.GridHelper(32, 32, 0x1e3a5f, 0x132238);
+      gridHelper.position.y = -2.4;
+      scene.add(gridHelper);
+    }
+
+    // =========================================================================
+    // 4. SHARED MATERIALS
+    // =========================================================================
+    const materials = {
+      forgedSteel: new THREE.MeshStandardMaterial({
+        color: 0x475569, metalness: 0.82, roughness: 0.32
+      }),
+      polishedSteel: new THREE.MeshStandardMaterial({
+        color: 0xcbd5e1, metalness: 0.92, roughness: 0.16
+      }),
+      pistonAlloy: new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0, metalness: 0.8, roughness: 0.25
+      }),
+      pistonRing: new THREE.MeshStandardMaterial({
+        color: 0x1e293b, metalness: 0.6, roughness: 0.4
+      }),
+      connectingRod: new THREE.MeshStandardMaterial({
+        color: 0x94a3b8, metalness: 0.85, roughness: 0.28
+      }),
+      linerGlass: new THREE.MeshPhysicalMaterial({
+        color: 0x93c5fd,
+        transparent: true,
+        opacity: 0.18,
+        roughness: 0.12,
+        metalness: 0.1,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      }),
+      marineBlock: new THREE.MeshStandardMaterial({
+        color: 0x0f4c75, // Classic marine diesel teal-blue
+        metalness: 0.45,
+        roughness: 0.55,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide
+      }),
+      intakeValve: new THREE.MeshStandardMaterial({
+        color: 0x38bdf8, metalness: 0.7, roughness: 0.25
+      }),
+      exhaustValve: new THREE.MeshStandardMaterial({
+        color: 0xf97316, metalness: 0.7, roughness: 0.25
+      }),
+      injectorBrass: new THREE.MeshStandardMaterial({
+        color: 0xeab308, metalness: 0.88, roughness: 0.22
+      }),
+      flywheelIron: new THREE.MeshStandardMaterial({
+        color: 0x334155, metalness: 0.75, roughness: 0.4
+      }),
+      headMetal: new THREE.MeshStandardMaterial({
+        color: 0x64748b, metalness: 0.65, roughness: 0.38,
+        transparent: true, opacity: 0.35
+      })
+    };
+
+    // Helper: create a crisp numbered plaque texture for cylinders 1–5
+    function createNumberTexture(num) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(64, 64, 56, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 68px Heebo, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(num), 64, 68);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // 5. BUILD 3D ENGINE MODEL
+    // =========================================================================
+    function buildEngine() {
+      const startX = -((NUM_CYLINDERS - 1) * CYL_SPACING) / 2;
+
+      // --- A. CRANKSHAFT & FLYWHEEL GROUP (rotates around X-axis) ---
+      crankshaftGroup = new THREE.Group();
+      scene.add(crankshaftGroup);
+
+      // Main central journals along X-axis
+      const totalShaftLen = NUM_CYLINDERS * CYL_SPACING + 2.8;
+      const mainShaftGeo = new THREE.CylinderGeometry(0.32, 0.32, totalShaftLen, 24);
+      mainShaftGeo.rotateZ(Math.PI / 2);
+      const mainShaft = new THREE.Mesh(mainShaftGeo, materials.polishedSteel);
+      mainShaft.position.x = 0.5;
+      crankshaftGroup.add(mainShaft);
+
+      // Front pulley / harmonic damper at x = startX - 1.5
+      const pulleyGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.45, 32);
+      pulleyGeo.rotateZ(Math.PI / 2);
+      const pulley = new THREE.Mesh(pulleyGeo, materials.flywheelIron);
+      pulley.position.x = startX - 1.5;
+      crankshaftGroup.add(pulley);
+
+      // Rear Flywheel (גלגל תנופה)
+      const flywheelX = startX + (NUM_CYLINDERS - 1) * CYL_SPACING + 2.15;
+      const flywheelGroup = new THREE.Group();
+      flywheelGroup.position.x = flywheelX;
+
+      // Main heavy rim
+      const rimGeo = new THREE.TorusGeometry(1.75, 0.28, 16, 48);
+      rimGeo.rotateY(Math.PI / 2);
+      const rimMesh = new THREE.Mesh(rimGeo, materials.flywheelIron);
+      flywheelGroup.add(rimMesh);
+
+      // Inner web disc
+      const webGeo = new THREE.CylinderGeometry(1.55, 1.55, 0.22, 36);
+      webGeo.rotateZ(Math.PI / 2);
+      const webMesh = new THREE.Mesh(webGeo, materials.forgedSteel);
+      flywheelGroup.add(webMesh);
+
+      // Visual spokes & gear notches so rotation is unmistakable
+      for (let i = 0; i < 6; i++) {
+        const spokeAngle = (i / 6) * Math.PI * 2;
+        const spokeGeo = new THREE.BoxGeometry(0.32, 1.45, 0.24);
+        const spoke = new THREE.Mesh(spokeGeo, materials.polishedSteel);
+        spoke.position.set(0, Math.cos(spokeAngle) * 0.78, Math.sin(spokeAngle) * 0.78);
+        spoke.rotation.x = spokeAngle;
+        flywheelGroup.add(spoke);
+      }
+
+      // Starter ring gear notches around outer circumference
+      for (let i = 0; i < 24; i++) {
+        const toothAngle = (i / 24) * Math.PI * 2;
+        const toothGeo = new THREE.BoxGeometry(0.28, 0.16, 0.14);
+        const tooth = new THREE.Mesh(toothGeo, materials.polishedSteel);
+        tooth.position.set(0, Math.cos(toothAngle) * 2.04, Math.sin(toothAngle) * 2.04);
+        tooth.rotation.x = toothAngle;
+        flywheelGroup.add(tooth);
+      }
+      crankshaftGroup.add(flywheelGroup);
+
+      // --- B. BUILD EACH OF THE 5 CYLINDERS ---
+      for (let i = 0; i < NUM_CYLINDERS; i++) {
+        const xPos = startX + i * CYL_SPACING;
+        const phaseDeg = CYLINDER_PHASES_DEG[i];
+        const localThrowAngle = THREE.MathUtils.degToRad(-phaseDeg);
+
+        // 1. Crankshaft Throw (Counterweights + Crankpin) inside crankshaftGroup
+        const throwGroup = new THREE.Group();
+        throwGroup.position.x = xPos;
+        throwGroup.rotation.x = localThrowAngle;
+
+        // Crankpin at local (0, CRANK_RADIUS, 0)
+        const pinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.85, 20);
+        pinGeo.rotateZ(Math.PI / 2);
+        const pinMesh = new THREE.Mesh(pinGeo, materials.polishedSteel);
+        pinMesh.position.y = CRANK_RADIUS;
+        throwGroup.add(pinMesh);
+
+        // Two crank webs / counterweights flanking the pin
+        [-0.52, 0.52].forEach((offsetX) => {
+          const webBoxGeo = new THREE.BoxGeometry(0.22, CRANK_RADIUS + 0.75, 0.68);
+          const webBox = new THREE.Mesh(webBoxGeo, materials.forgedSteel);
+          webBox.position.set(offsetX, CRANK_RADIUS * 0.22, 0);
+          throwGroup.add(webBox);
+
+          // Heavy counterweight lobe opposite the crankpin
+          const cwGeo = new THREE.CylinderGeometry(0.68, 0.68, 0.24, 20, 1, false, 0, Math.PI);
+          cwGeo.rotateZ(Math.PI / 2);
+          cwGeo.rotateX(Math.PI);
+          const cw = new THREE.Mesh(cwGeo, materials.forgedSteel);
+          cw.position.set(offsetX, -0.35, 0);
+          throwGroup.add(cw);
+        });
+        crankshaftGroup.add(throwGroup);
+
+        // 2. Cylinder Liner (Semi-transparent glass cylinder)
+        const linerHeight = (HEAD_BOTTOM_Y - (BDC_WRIST_Y - 0.55));
+        const linerCenterY = (HEAD_BOTTOM_Y + (BDC_WRIST_Y - 0.55)) / 2;
+        const linerGeo = new THREE.CylinderGeometry(LINER_RADIUS, LINER_RADIUS, linerHeight, 32, 1, true);
+        const linerMesh = new THREE.Mesh(linerGeo, materials.linerGlass);
+        linerMesh.position.set(xPos, linerCenterY, 0);
+        scene.add(linerMesh);
+
+        // Metallic top & bottom liner rings for crisp visual definition
+        [HEAD_BOTTOM_Y, BDC_WRIST_Y - 0.55].forEach((ringY) => {
+          const ringGeo = new THREE.TorusGeometry(LINER_RADIUS, 0.04, 12, 32);
+          ringGeo.rotateX(Math.PI / 2);
+          const ring = new THREE.Mesh(ringGeo, materials.polishedSteel);
+          ring.position.set(xPos, ringY, 0);
+          scene.add(ring);
+        });
+
+        // Cylinder Number Plaque (1 to 5) on front of liner
+        const plaqueGeo = new THREE.PlaneGeometry(0.65, 0.65);
+        const plaqueMat = new THREE.MeshBasicMaterial({
+          map: createNumberTexture(i + 1),
+          transparent: true
+        });
+        const plaque = new THREE.Mesh(plaqueGeo, plaqueMat);
+        plaque.position.set(xPos, HEAD_BOTTOM_Y + 0.85, 1.05);
+        scene.add(plaque);
+
+        // 3. Piston Group
+        const pistonGroup = new THREE.Group();
+        pistonGroup.position.x = xPos;
+
+        const pistonBodyGeo = new THREE.CylinderGeometry(PISTON_RADIUS, PISTON_RADIUS, PISTON_HEIGHT, 28);
+        const pistonBody = new THREE.Mesh(pistonBodyGeo, materials.pistonAlloy);
+        pistonBody.position.y = PISTON_CROWN_OFFSET - PISTON_HEIGHT / 2;
+        pistonGroup.add(pistonBody);
+
+        // 3 Compression / Oil Rings
+        [0.42, 0.30, 0.18].forEach((ry) => {
+          const rGeo = new THREE.TorusGeometry(PISTON_RADIUS + 0.015, 0.025, 8, 28);
+          rGeo.rotateX(Math.PI / 2);
+          const rMesh = new THREE.Mesh(rGeo, materials.pistonRing);
+          rMesh.position.y = ry;
+          pistonGroup.add(rMesh);
+        });
+
+        // Wrist Pin
+        const wpGeo = new THREE.CylinderGeometry(0.14, 0.14, PISTON_RADIUS * 1.85, 16);
+        wpGeo.rotateZ(Math.PI / 2);
+        const wpMesh = new THREE.Mesh(wpGeo, materials.polishedSteel);
+        pistonGroup.add(wpMesh);
+
+        scene.add(pistonGroup);
+
+        // 4. Connecting Rod Group
+        const rodGroup = new THREE.Group();
+        rodGroup.position.x = xPos;
+
+        const rodBeamGeo = new THREE.BoxGeometry(0.18, ROD_LENGTH, 0.24);
+        const rodBeam = new THREE.Mesh(rodBeamGeo, materials.connectingRod);
+        rodGroup.add(rodBeam);
+
+        // Big-end bearing cap (at bottom of rod)
+        const bigEndGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.38, 20);
+        bigEndGeo.rotateZ(Math.PI / 2);
+        const bigEnd = new THREE.Mesh(bigEndGeo, materials.forgedSteel);
+        bigEnd.position.y = -ROD_LENGTH / 2;
+        rodGroup.add(bigEnd);
+
+        scene.add(rodGroup);
+
+        // 5. Valvetrain & Central Diesel Injector
+        const headGroup = new THREE.Group();
+        headGroup.position.set(xPos, HEAD_BOTTOM_Y, 0);
+
+        // Helper to build a valve (stem + head + spring)
+        function createValve(mat, zOffset) {
+          const vGroup = new THREE.Group();
+          vGroup.position.set(0, 0, zOffset);
+
+          // Valve head (disc)
+          const discGeo = new THREE.CylinderGeometry(0.28, 0.16, 0.09, 20);
+          const disc = new THREE.Mesh(discGeo, mat);
+          disc.position.y = -0.04;
+          vGroup.add(disc);
+
+          // Valve stem
+          const stemGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.05, 12);
+          const stem = new THREE.Mesh(stemGeo, mat);
+          stem.position.y = 0.5;
+          vGroup.add(stem);
+
+          // Valve spring retainer cap
+          const capGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.07, 16);
+          const cap = new THREE.Mesh(capGeo, materials.polishedSteel);
+          cap.position.y = 0.96;
+          vGroup.add(cap);
+
+          return vGroup;
+        }
+
+        const intakeValve = createValve(materials.intakeValve, -0.42);
+        const exhaustValve = createValve(materials.exhaustValve, 0.42);
+        headGroup.add(intakeValve);
+        headGroup.add(exhaustValve);
+
+        // Central Diesel Injector (מזרק סולר - brass/gold)
+        const injectorGroup = new THREE.Group();
+        const injBodyGeo = new THREE.CylinderGeometry(0.13, 0.11, 1.15, 16);
+        const injBody = new THREE.Mesh(injBodyGeo, materials.injectorBrass);
+        injBody.position.y = 0.55;
+        injectorGroup.add(injBody);
+
+        const injNozzleGeo = new THREE.ConeGeometry(0.09, 0.22, 12);
+        injNozzleGeo.rotateX(Math.PI);
+        const injNozzle = new THREE.Mesh(injNozzleGeo, materials.injectorBrass);
+        injNozzle.position.y = -0.08;
+        injectorGroup.add(injNozzle);
+        headGroup.add(injectorGroup);
+
+        // Semi-transparent cylinder head cap
+        const headCapGeo = new THREE.BoxGeometry(CYL_SPACING * 0.88, 0.55, 2.1);
+        const headCap = new THREE.Mesh(headCapGeo, materials.headMetal);
+        headCap.position.y = 0.3;
+        headGroup.add(headCap);
+
+        scene.add(headGroup);
+
+        // 6. Combustion & Fluid Volume inside cylinder
+        const chamberGeo = new THREE.CylinderGeometry(PISTON_RADIUS * 0.96, PISTON_RADIUS * 0.96, 1, 24);
+        const chamberMat = new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          transparent: true,
+          opacity: 0.35,
+          depthWrite: false
+        });
+        const chamberMesh = new THREE.Mesh(chamberGeo, chamberMat);
+        chamberMesh.position.x = xPos;
+        scene.add(chamberMesh);
+
+        // Diesel Injector Spray Pulse Cone (bright yellow-white flash at TDC Power)
+        const sprayGeo = new THREE.ConeGeometry(0.62, 0.75, 16, 1, true);
+        const sprayMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const sprayMesh = new THREE.Mesh(sprayGeo, sprayMat);
+        sprayMesh.position.set(xPos, HEAD_BOTTOM_Y - 0.42, 0);
+        scene.add(sprayMesh);
+
+        // Store cylinder references
+        cylinders.push({
+          index: i,
+          xPos,
+          phaseDeg,
+          pistonGroup,
+          rodGroup,
+          intakeValve,
+          exhaustValve,
+          chamberMesh,
+          chamberMat,
+          sprayMesh,
+          sprayMat
+        });
+      }
+
+      // --- C. ENGINE BLOCK HOUSING (Toggled by "חתך שקוף") ---
+      blockHousingGroup = new THREE.Group();
+      const blockLen = NUM_CYLINDERS * CYL_SPACING + 0.8;
+
+      // Upper engine block outer shell
+      const upperBlockGeo = new THREE.BoxGeometry(blockLen, 3.2, 2.55);
+      const upperBlock = new THREE.Mesh(upperBlockGeo, materials.marineBlock);
+      upperBlock.position.set(0, 3.0, 0);
+      blockHousingGroup.add(upperBlock);
+
+      // Lower crankcase / oil pan sump
+      const sumpGeo = new THREE.BoxGeometry(blockLen + 0.2, 2.2, 2.75);
+      const sump = new THREE.Mesh(sumpGeo, materials.marineBlock);
+      sump.position.set(0, -0.55, 0);
+      blockHousingGroup.add(sump);
+
+      blockHousingGroup.visible = !showCutaway;
+      scene.add(blockHousingGroup);
+
+      // --- D. REGISTER 3D-PROJECTED HTML LABELS ---
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'מזרק סולר',     pos: new THREE.Vector3(startX + 2 * CYL_SPACING, HEAD_BOTTOM_Y + 1.25, 0) },
+        { text: 'שסתום יניקה',   pos: new THREE.Vector3(startX + 1 * CYL_SPACING, HEAD_BOTTOM_Y + 0.85, -0.65) },
+        { text: 'שסתום פליטה',   pos: new THREE.Vector3(startX + 3 * CYL_SPACING, HEAD_BOTTOM_Y + 0.85, 0.65) },
+        { text: 'בוכנה',         pos: new THREE.Vector3(startX + 0 * CYL_SPACING, 3.4, 0.95) },
+        { text: 'טלטל',          pos: new THREE.Vector3(startX + 1 * CYL_SPACING, 1.7, 0.5) },
+        { text: 'גל ארכובה',     pos: new THREE.Vector3(startX + 2 * CYL_SPACING, -0.95, 0.6) },
+        { text: 'גלגל תנופה',    pos: new THREE.Vector3(flywheelX, 1.9, 0) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = 'part-label';
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 6. TELEMETRY UI SETUP
+    // =========================================================================
+    const telemetryCards = [];
+
+    function initTelemetryUI() {
+      const grid = document.getElementById('telemetry-grid');
+      for (let i = 0; i < NUM_CYLINDERS; i++) {
+        const card = document.createElement('div');
+        card.className = 'stroke-badge rounded-xl p-1.5 sm:p-2 border text-center bg-slate-900/70 border-slate-700/60';
+        card.innerHTML = `
+          <div class="text-[10px] sm:text-xs text-slate-400 font-semibold">צילינדר ${i + 1}</div>
+          <div class="stroke-name text-xs sm:text-sm font-bold mt-0.5 truncate">--</div>
+        `;
+        grid.appendChild(card);
+        telemetryCards.push({
+          card,
+          nameEl: card.querySelector('.stroke-name')
+        });
+      }
+    }
+
+    // Helper: get stroke info for a given 0–720° cycle angle
+    function getStrokeInfo(cycleDeg) {
+      if (cycleDeg < 180) {
+        return {
+          name: 'יניקה',
+          bg: 'rgba(14, 165, 233, 0.22)',
+          border: 'rgba(56, 189, 248, 0.7)',
+          text: '#7dd3fc'
+        };
+      } else if (cycleDeg < 360) {
+        return {
+          name: 'דחיסה',
+          bg: 'rgba(245, 158, 11, 0.22)',
+          border: 'rgba(251, 191, 36, 0.7)',
+          text: '#fde68a'
+        };
+      } else if (cycleDeg < 540) {
+        return {
+          name: 'עבודה / הצתה',
+          bg: 'rgba(234, 88, 12, 0.30)',
+          border: 'rgba(249, 115, 22, 0.9)',
+          text: '#fdba74'
+        };
+      } else {
+        return {
+          name: 'פליטה',
+          bg: 'rgba(100, 116, 139, 0.25)',
+          border: 'rgba(148, 163, 184, 0.6)',
+          text: '#cbd5e1'
+        };
+      }
+    }
+
+    // =========================================================================
+    // 7. UPDATE KINEMATICS, VALVES, COMBUSTION & LABELS
+    // =========================================================================
+    const tmpColorA = new THREE.Color();
+    const tmpColorB = new THREE.Color();
+    const projVec = new THREE.Vector3();
+
+    function updateEngine(deltaSec) {
+      if (isPlaying) {
+        // Base rotation speed: ~180 deg/sec at multiplier 1.0
+        globalAngleDeg = (globalAngleDeg + deltaSec * 220 * speedMultiplier) % 720;
+      }
+
+      const globalRad = THREE.MathUtils.degToRad(globalAngleDeg);
+      crankshaftGroup.rotation.x = globalRad;
+
+      // Update Crank Angle readout
+      document.getElementById('crank-angle-display').textContent = `${Math.floor(globalAngleDeg)}°`;
+
+      // Update each cylinder
+      for (let i = 0; i < NUM_CYLINDERS; i++) {
+        const cyl = cylinders[i];
+        const cycleDeg = (globalAngleDeg - cyl.phaseDeg + 720) % 720;
+        const theta = THREE.MathUtils.degToRad(cycleDeg);
+
+        // 1. Crank-Slider Kinematics
+        const pinY = CRANK_RADIUS * Math.cos(theta);
+        const pinZ = CRANK_RADIUS * Math.sin(theta);
+        const pistonY = pinY + Math.sqrt(ROD_LENGTH * ROD_LENGTH - pinZ * pinZ);
+
+        cyl.pistonGroup.position.y = pistonY;
+
+        // 2. Connecting Rod Position & Pivot
+        cyl.rodGroup.position.y = (pinY + pistonY) / 2;
+        cyl.rodGroup.position.z = pinZ / 2;
+        cyl.rodGroup.rotation.x = Math.atan2(-pinZ, pistonY - pinY);
+
+        // 3. Valve Timing Animation
+        let intakeLift = 0;
+        let exhaustLift = 0;
+
+        if (cycleDeg >= 0 && cycleDeg < 180) {
+          // Intake stroke: Intake valve opens smoothly downward
+          intakeLift = Math.sin((cycleDeg / 180) * Math.PI) * 0.36;
+        } else if (cycleDeg >= 540 && cycleDeg < 720) {
+          // Exhaust stroke: Exhaust valve opens smoothly downward
+          exhaustLift = Math.sin(((cycleDeg - 540) / 180) * Math.PI) * 0.36;
+        }
+
+        cyl.intakeValve.position.y = -intakeLift;
+        cyl.exhaustValve.position.y = -exhaustLift;
+
+        // 4. Combustion Chamber Fluid Volume & Color
+        const pistonTopY = pistonY + PISTON_CROWN_OFFSET;
+        const chamberH = Math.max(0.08, HEAD_BOTTOM_Y - pistonTopY);
+        cyl.chamberMesh.scale.y = chamberH;
+        cyl.chamberMesh.position.y = pistonTopY + chamberH / 2;
+
+        // Spray pulse defaults to hidden
+        cyl.sprayMat.opacity = 0;
+
+        if (cycleDeg < 180) {
+          // INTAKE: Cool cyan/blue air filling chamber
+          cyl.chamberMat.color.setHex(0x38bdf8);
+          cyl.chamberMat.opacity = 0.25 + (cycleDeg / 180) * 0.18;
+        } else if (cycleDeg < 360) {
+          // COMPRESSION: Light orange -> intense glowing amber as piston rises
+          const t = (cycleDeg - 180) / 180;
+          tmpColorA.setHex(0xfb923c);
+          tmpColorB.setHex(0xfef08a);
+          cyl.chamberMat.color.copy(tmpColorA).lerp(tmpColorB, t);
+          cyl.chamberMat.opacity = 0.32 + t * 0.55;
+        } else if (cycleDeg < 540) {
+          // POWER / IGNITION: Brief injector spray pulse + bright red-orange combustion flash
+          const t = (cycleDeg - 360) / 180;
+          if (cycleDeg < 398) {
+            const pulse = 1 - (cycleDeg - 360) / 38;
+            cyl.sprayMat.opacity = pulse * 0.95;
+            cyl.sprayMesh.scale.set(0.7 + (1 - pulse) * 0.4, 0.7 + (1 - pulse) * 0.4, 0.7 + (1 - pulse) * 0.4);
+          }
+          tmpColorA.setHex(0xff5500);
+          tmpColorB.setHex(0xb91c1c);
+          cyl.chamberMat.color.copy(tmpColorA).lerp(tmpColorB, t);
+          cyl.chamberMat.opacity = Math.max(0.28, 0.88 - t * 0.52);
+        } else {
+          // EXHAUST: Smoky gray gas pushed upward
+          const t = (cycleDeg - 540) / 180;
+          cyl.chamberMat.color.setHex(0x94a3b8);
+          cyl.chamberMat.opacity = 0.42 - t * 0.18;
+        }
+
+        // 5. Update Telemetry Card
+        const info = getStrokeInfo(cycleDeg);
+        const cardObj = telemetryCards[i];
+        cardObj.nameEl.textContent = info.name;
+        cardObj.nameEl.style.color = info.text;
+        cardObj.card.style.backgroundColor = info.bg;
+        cardObj.card.style.borderColor = info.border;
+      }
+
+      // Update 3D-Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            const sx = (projVec.x * 0.5 + 0.5) * w;
+            const sy = (-projVec.y * 0.5 + 0.5) * h;
+            item.el.style.left = `${sx}px`;
+            item.el.style.top = `${sy}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    // =========================================================================
+    // 8. UI EVENT LISTENERS
+    // =========================================================================
+    function initControlsUI() {
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      const playIcon = document.getElementById('play-icon');
+      const playText = document.getElementById('play-text');
+      const speedSlider = document.getElementById('speed-slider');
+      const rpmDisplay = document.getElementById('rpm-display');
+      const toggleCutaway = document.getElementById('toggle-cutaway');
+      const toggleLabels = document.getElementById('toggle-labels');
+      const btnResetCam = document.getElementById('btn-reset-cam');
+      const btnCollapse = document.getElementById('btn-collapse');
+      const panelBody = document.getElementById('panel-body');
+      const collapseIcon = document.getElementById('collapse-icon');
+
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        playIcon.textContent = isPlaying ? '⏸' : '▶';
+        playText.textContent = isPlaying ? 'השהה' : 'הפעל';
+      });
+
+      function updateRPMText() {
+        // Approximate visual RPM display for educational clarity
+        const approxRpm = Math.round(speedMultiplier * 95);
+        rpmDisplay.textContent = `${approxRpm} סל"ד`;
+      }
+      updateRPMText();
+
+      speedSlider.addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        updateRPMText();
+      });
+
+      toggleCutaway.addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        if (blockHousingGroup) {
+          blockHousingGroup.visible = !showCutaway;
+        }
+      });
+
+      toggleLabels.addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      btnResetCam.addEventListener('click', () => {
+        camera.position.set(-10.5, 6.2, 13.5);
+        controls.target.set(0.3, 2.2, 0);
+        controls.update();
+      });
+
+      let collapsed = false;
+      btnCollapse.addEventListener('click', () => {
+        collapsed = !collapsed;
+        panelBody.style.display = collapsed ? 'none' : 'block';
+        collapseIcon.style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 9. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      updateEngine(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildEngine();
+      initTelemetryUI();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
