@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #12: מערכת מי שתייה (הידרופור ובוילר כפול)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #152b47 0%, #0b1220 64%, #050912 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Engineering Glassmorphism */
+    .glass-panel {
+      background: rgba(11, 18, 32, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 18, 32, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      flex-shrink: 0;
+    }
+
+    .part-label.hot::before    { background: #f97316; }
+    .part-label.air::before    { background: #facc15; }
+    .part-label.danger::before { background: #ef4444; }
+    .part-label.safe::before   { background: #10b981; }
+
+    /* Alarm Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.72); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.2s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Live Telemetry HUD -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center gap-2 border-b border-slate-700/55 pb-2 mb-2">
+      <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-300 text-base shrink-0">🚿</span>
+      <div>
+        <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">מערכת מי שתייה ובוילר</h1>
+        <p class="text-[10px] text-sky-300/90 font-medium">מודול #12 • הידרופור ומיכל התפשטות</p>
+      </div>
+    </div>
+
+    <!-- 4 Live Telemetry Readouts -->
+    <div class="grid grid-cols-2 gap-1.5 text-center">
+      <div id="card-pressure" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">לחץ מערכת (Bar)</div>
+        <div id="hud-pressure" class="text-base font-extrabold text-sky-300 tabular-nums" dir="ltr">2.4 Bar</div>
+      </div>
+
+      <div id="card-pump" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">מצב משאבת לחץ</div>
+        <div id="hud-pump" class="text-xs sm:text-sm font-extrabold text-slate-300 mt-0.5">כבויה</div>
+      </div>
+
+      <div id="card-temp" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">טמפ' מים בבוילר</div>
+        <div id="hud-temp" class="text-base font-extrabold text-orange-300 tabular-nums" dir="ltr">52°C</div>
+      </div>
+
+      <div id="card-tank" class="bg-slate-900/75 rounded-xl p-1.5 border border-slate-700/60 transition-colors">
+        <div class="text-[10px] text-slate-400">מפלס מיכל מים</div>
+        <div id="hud-tank" class="text-base font-extrabold text-emerald-300 tabular-nums" dir="ltr">78%</div>
+      </div>
+    </div>
+
+    <!-- Pressure Progress Bar (0–4 Bar) -->
+    <div class="mt-2 pt-1.5 border-t border-slate-700/50">
+      <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+        <span>טווח עבודה (1.8–2.8 Bar)</span>
+        <span id="hud-boiler-src" class="text-orange-300 font-bold">מנוע + 220V</span>
+      </div>
+      <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700">
+        <div id="hud-pressure-bar" class="h-full bg-sky-400 transition-all duration-150" style="width: 60%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none mt-0.5">⚠️</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+      <button id="btn-fix-fault" class="shrink-0 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer">
+        תקן
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Right Control Panel (RTL, Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse Toggle -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-sky-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">שליטה, ברז וסימולטור תקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- Galley Faucet Flow Controls -->
+      <div class="bg-slate-900/75 rounded-xl p-2 border border-slate-700/60">
+        <div class="text-[11px] font-bold text-sky-300 mb-1.5">🚰 ברז מטבח (Galley Faucet):</div>
+        <div class="grid grid-cols-3 gap-1">
+          <button id="btn-faucet-closed" class="faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-slate-600 text-white shadow">
+            סגור
+          </button>
+          <button id="btn-faucet-low" class="faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-bold transition cursor-pointer bg-slate-800/85 text-slate-300 hover:text-white border border-slate-700/60">
+            זרם חלש
+          </button>
+          <button id="btn-faucet-full" class="faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-bold transition cursor-pointer bg-slate-800/85 text-slate-300 hover:text-white border border-slate-700/60">
+            זרם חזק
+          </button>
+        </div>
+      </div>
+
+      <!-- Boiler Dual Heat Source Toggles -->
+      <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/55 space-y-1.5">
+        <div class="text-[11px] font-bold text-orange-300">🔥 מקורות חימום בבוילר (Calorifier):</div>
+        <label class="flex items-center justify-between bg-slate-800/70 hover:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <span class="text-[11.5px] text-slate-200 font-medium">חימום ממנוע (סליל קירור)</span>
+          <input id="toggle-engine-heat" type="checkbox" checked class="w-4 h-4 accent-orange-500 cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-800/70 hover:bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+          <span class="text-[11.5px] text-slate-200 font-medium">חשמל חוף 220V (גוף חימום)</span>
+          <input id="toggle-shore-heat" type="checkbox" class="w-4 h-4 accent-red-500 cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Exam Fault Simulator (4 Scenarios) -->
+      <div class="bg-slate-900/70 rounded-xl p-2.5 border border-slate-700/55">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🔧 סימולטור תקלות למבחן:</div>
+        <div class="space-y-1" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. פעולה תקינה (Normal)
+          </button>
+          <button data-fault="waterlogged" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            2. איבוד אוויר במיכל התפשטות ("תקתוקים")
+          </button>
+          <button data-fault="hidden_leak" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-sky-400/60">
+            3. דליפה בצנרת / אל-חזור (הפעלה עצמית)
+          </button>
+          <button data-fault="empty_tank" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            4. מיכל ריק / משיכת אוויר (Air Lock)
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Presets -->
+      <div class="grid grid-cols-3 gap-1">
+        <button id="btn-cam-overview" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎥 מבט כללי
+        </button>
+        <button id="btn-cam-accum" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🎈 התפשטות
+        </button>
+        <button id="btn-cam-boiler" class="py-1.5 px-1 rounded-lg bg-slate-800/85 hover:bg-sky-500/25 text-[10.5px] font-semibold text-slate-200 border border-slate-700/60 transition cursor-pointer">
+          🔥 בוילר
+        </button>
+      </div>
+
+      <!-- Playback, Speed & View Toggles -->
+      <div class="bg-slate-900/60 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-play-pause" class="flex-1 py-1.5 px-2 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+            ⏸ השהה
+          </button>
+          <span id="speed-display" class="text-xs font-bold text-sky-300 tabular-nums w-12 text-center" dir="ltr">1.00x</span>
+        </div>
+
+        <input id="speed-slider" type="range" min="0.05" max="2.0" step="0.05" value="1.0" />
+
+        <div class="grid grid-cols-2 gap-1.5">
+          <label class="flex items-center justify-between bg-slate-800/75 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">חתך שקוף</span>
+            <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-800/75 px-2 py-1.5 rounded-lg border border-slate-700/50 cursor-pointer">
+            <span class="text-[11px] text-slate-200">תוויות חלקים</span>
+            <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-sky-400 cursor-pointer" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Skipper Exam Knowledge Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-5xl rounded-2xl px-4 py-2.5">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-start sm:items-center gap-2">
+        <span class="shrink-0 px-2 py-0.5 rounded-md bg-sky-500/20 border border-sky-400/45 text-sky-300 font-bold text-[11px]">דגש למבחן:</span>
+        <span id="bottom-tip-text" class="text-slate-200 leading-snug">
+          מיכל ההתפשטות (Accumulator) מכיל כרית אוויר דחוסה המרככת את עליות וירידות הלחץ, מונעת "תקתוקים" של משאבת הלחץ ושומרת על זרם מים אחיד בברז.
+        </span>
+      </div>
+      <div class="shrink-0 flex items-center gap-3 text-[11px] text-slate-300">
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block"></span>מים קרים</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block"></span>מים חמים</span>
+        <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400 inline-block"></span>כרית אוויר</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. SIMULATION STATE & PRESSURE PHYSICS
+    // =========================================================================
+    let isPlaying = true;
+    let speedMultiplier = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let faucetState = 'closed';       // 'closed' | 'low' | 'full'
+    let engineHeatOn = true;
+    let shoreHeatOn = false;
+    let faultMode = 'normal';         // 'normal' | 'waterlogged' | 'hidden_leak' | 'empty_tank'
+
+    let systemPressure = 2.4;         // Bar (Cut-in: 1.8, Cut-out: 2.8)
+    let pumpRunning = false;
+    let tankLevelPct = 78.0;          // 0 to 100%
+    let boilerTempC = 52.0;           // 20°C to 82°C
+    let pumpOverheat = 0;             // 0 to 1 in empty_tank mode
+
+    // Camera transition
+    let camLerpActive = false;
+    const camTargetPos = new THREE.Vector3();
+    const camTargetLook = new THREE.Vector3();
+
+    // Three.js Objects
+    let scene, camera, renderer, controls;
+    let tankShellMat, tankWaterMesh;
+    let strainerGlassMat;
+    let pumpMotorMat, pumpDiaphragmMesh, pressureSwitchLedMat, gaugeNeedlePivot;
+    let accumShellMat, accumWaterMesh, accumAirMesh, accumBladderMesh;
+    let boilerShellMat, boilerWaterMat, engineCoilMat, shoreElementMat;
+    let faucetStreamMesh, faucetStreamMat;
+
+    // Pipe curves & particle pools
+    let curveTankToStrainer, curveStrainerToPump, curvePumpToAccum, curveAccumToBoiler, curveAccumToFaucetCold, curveBoilerToFaucetHot;
+    const coldParticles = [];
+    const hotParticles = [];
+    const leakDrips = [];
+
+    // 3D Projected Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1220, 0.012);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(0.2, 5.4, 15.8);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(0.0, 1.6, 0);
+      controls.minDistance = 4.2;
+      controls.maxDistance = 28;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      controls.addEventListener('start', () => {
+        camLerpActive = false;
+      });
+
+      // Bright Balanced Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e3a5f, 0.95));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.58));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 16, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, 10);
+      scene.add(fillLight);
+
+      const rimLight = new THREE.DirectionalLight(0xf97316, 0.42);
+      rimLight.position.set(4, 6, -12);
+      scene.add(rimLight);
+
+      // Subtle Dark-Blue Studio Grid Floor
+      const grid = new THREE.GridHelper(32, 32, 0x1e3a5f, 0x0e1a2e);
+      grid.position.y = -0.35;
+      scene.add(grid);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS & HELPERS
+    // =========================================================================
+    const mats = {
+      baseplate: new THREE.MeshStandardMaterial({ color: 0x162235, metalness: 0.55, roughness: 0.45 }),
+      stainless: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.90, roughness: 0.18 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.82, roughness: 0.28 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.22 }),
+      redValve: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.40 }),
+      rubberBlack: new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.12, roughness: 0.82 }),
+      waterBlue: new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0.68, roughness: 0.12, metalness: 0.05
+      }),
+      airGold: new THREE.MeshPhysicalMaterial({
+        color: 0xfacc15, transparent: true, opacity: 0.45, roughness: 0.15, metalness: 0.05, depthWrite: false
+      }),
+      coldPipe: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.34, roughness: 0.18, side: THREE.DoubleSide, depthWrite: false
+      }),
+      hotPipe: new THREE.MeshPhysicalMaterial({
+        color: 0xef4444, transparent: true, opacity: 0.34, roughness: 0.18, side: THREE.DoubleSide, depthWrite: false
+      }),
+      coolantHose: new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 }),
+      sinkPorcelain: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.15, roughness: 0.22 })
+    };
+
+    tankShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, transparent: true, opacity: 0.24, roughness: 0.2, metalness: 0.08,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    strainerGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe, transparent: true, opacity: 0.32, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false
+    });
+    pumpMotorMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a5f, metalness: 0.68, roughness: 0.35,
+      emissive: new THREE.Color(0x000000), emissiveIntensity: 0
+    });
+    pressureSwitchLedMat = new THREE.MeshBasicMaterial({ color: 0x10b981 });
+    accumShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0284c7, transparent: true, opacity: 0.24, roughness: 0.2, metalness: 0.3,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    boilerShellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x94a3b8, transparent: true, opacity: 0.24, roughness: 0.22, metalness: 0.6,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+    boilerWaterMat = new THREE.MeshPhysicalMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.52, roughness: 0.15, depthWrite: false
+    });
+    engineCoilMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706, metalness: 0.85, roughness: 0.22,
+      emissive: new THREE.Color(0xf97316), emissiveIntensity: 0.6
+    });
+    shoreElementMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b, metalness: 0.82, roughness: 0.28,
+      emissive: new THREE.Color(0xef4444), emissiveIntensity: 0
+    });
+
+    function addPipe(points, radius = 0.085, mat = mats.coldPipe) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      scene.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, radius, 10, false), mat));
+      return curve;
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D FRESHWATER SYSTEM MODELS
+    // =========================================================================
+    function buildFreshwaterSystem() {
+      // Base Platform
+      const base = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.32, 4.8), mats.baseplate);
+      base.position.set(-0.2, -0.16, 0);
+      scene.add(base);
+
+      // -----------------------------------------------------------------------
+      // 1. FRESHWATER TANK (מיכל מים מתוקים) at x = -6.8
+      // -----------------------------------------------------------------------
+      const tankGroup = new THREE.Group();
+      tankGroup.position.set(-6.8, 1.55, 0);
+
+      const tankShell = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.8, 2.2), tankShellMat);
+      tankGroup.add(tankShell);
+      tankGroup.add(new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.6, 2.8, 2.2)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.5 })
+      ));
+
+      // Dynamic Water Volume inside Tank (anchored at bottom y = -1.35)
+      const tWaterGeo = new THREE.BoxGeometry(2.48, 2.6, 2.08);
+      tWaterGeo.translate(0, 1.3, 0);
+      tankWaterMesh = new THREE.Mesh(tWaterGeo, mats.waterBlue);
+      tankWaterMesh.position.y = -1.35;
+      tankWaterMesh.scale.y = 0.78;
+      tankGroup.add(tankWaterMesh);
+
+      // Deck Fill Cap (פתח מילוי) & Vent Pipe (נשם)
+      const fillCap = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.24, 18), mats.stainless);
+      fillCap.position.set(-0.55, 1.52, 0);
+      tankGroup.add(fillCap);
+
+      const ventPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 12), mats.stainless);
+      ventPipe.position.set(-1.05, 1.65, 0.45);
+      tankGroup.add(ventPipe);
+
+      // Bottom Outlet Shut-Off Valve
+      const outValve = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.42, 14), mats.brass);
+      outValve.rotation.z = Math.PI / 2;
+      outValve.position.set(1.45, -1.05, 0);
+      tankGroup.add(outValve);
+      const outHandle = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.12), mats.redValve);
+      outHandle.position.set(1.45, -0.82, 0);
+      tankGroup.add(outHandle);
+
+      scene.add(tankGroup);
+
+      // -----------------------------------------------------------------------
+      // 2. IN-LINE STRAINER (מסנן מים ראשוני) at x = -4.5
+      // -----------------------------------------------------------------------
+      const strainerGroup = new THREE.Group();
+      strainerGroup.position.set(-4.5, 0.72, 0);
+
+      const sCap = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.22, 20), mats.rubberBlack);
+      sCap.position.y = 0.45;
+      strainerGroup.add(sCap);
+
+      strainerGroup.add(new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.34, 0.78, 22), strainerGlassMat));
+
+      // Metallic Mesh Screen inside
+      const meshScreen = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.22, 0.62, 14, 5, true),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, wireframe: true })
+      );
+      strainerGroup.add(meshScreen);
+      scene.add(strainerGroup);
+
+      // -----------------------------------------------------------------------
+      // 3. PRESSURE PUMP / HYDROPHORE (משאבת לחץ דיאפרגמה + פרסוסטט) at x = -2.4
+      // -----------------------------------------------------------------------
+      const pumpGroup = new THREE.Group();
+      pumpGroup.position.set(-2.4, 0.78, 0);
+
+      // Electric Motor Cylinder with Cooling Fins
+      const motorBody = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 1.25, 24), pumpMotorMat);
+      motorBody.rotation.z = Math.PI / 2;
+      motorBody.position.x = -0.35;
+      pumpGroup.add(motorBody);
+
+      for (let i = 0; i < 6; i++) {
+        const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.51, 0.51, 0.04, 24), mats.steel);
+        fin.rotation.z = Math.PI / 2;
+        fin.position.x = -0.85 + i * 0.18;
+        pumpGroup.add(fin);
+      }
+
+      // Diaphragm Pump Head (pulses when pumping!)
+      pumpDiaphragmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.48, 24), mats.rubberBlack);
+      pumpDiaphragmMesh.rotation.z = Math.PI / 2;
+      pumpDiaphragmMesh.position.x = 0.52;
+      pumpGroup.add(pumpDiaphragmMesh);
+
+      // Mounted Pressure Switch Box (פרסוסטט) + LED Indicator
+      const swBox = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.38), mats.rubberBlack);
+      swBox.position.set(0.52, 0.58, 0);
+      pumpGroup.add(swBox);
+
+      const ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), pressureSwitchLedMat);
+      ledMesh.position.set(0.52, 0.58, 0.22);
+      pumpGroup.add(ledMesh);
+
+      // Analog Pressure Gauge (0–4 Bar) with Moving Needle
+      const gaugeGroup = new THREE.Group();
+      gaugeGroup.position.set(0.52, 1.15, 0);
+      const gRim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.14, 24), mats.brass);
+      gRim.rotation.x = Math.PI / 2;
+      gaugeGroup.add(gRim);
+      const gFace = new THREE.Mesh(new THREE.CircleGeometry(0.27, 24), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      gFace.position.z = 0.08;
+      gaugeGroup.add(gFace);
+
+      gaugeNeedlePivot = new THREE.Group();
+      gaugeNeedlePivot.position.z = 0.095;
+      const needle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.02), mats.redValve);
+      needle.position.y = 0.09;
+      gaugeNeedlePivot.add(needle);
+      gaugeGroup.add(gaugeNeedlePivot);
+      pumpGroup.add(gaugeGroup);
+
+      scene.add(pumpGroup);
+
+      // -----------------------------------------------------------------------
+      // 4. ACCUMULATOR TANK (מיכל התפשטות) WITH LIVE RUBBER BLADDER at x = 0.0
+      // -----------------------------------------------------------------------
+      const accumGroup = new THREE.Group();
+      accumGroup.position.set(0.0, 1.55, 0);
+
+      // Translucent Outer Pressure Vessel Shell
+      const aShell = new THREE.Mesh(new THREE.CylinderGeometry(0.82, 0.82, 2.35, 32), accumShellMat);
+      accumGroup.add(aShell);
+
+      // Top & Bottom Domed Caps
+      const aTop = new THREE.Mesh(new THREE.SphereGeometry(0.82, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5), mats.steel);
+      aTop.position.y = 1.17;
+      accumGroup.add(aTop);
+      const aBot = new THREE.Mesh(new THREE.SphereGeometry(0.82, 24, 14, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5), mats.steel);
+      aBot.position.y = -1.17;
+      accumGroup.add(aBot);
+
+      // Schrader Air Pre-Charge Valve on Top
+      const airValve = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 12), mats.brass);
+      airValve.position.y = 2.08;
+      accumGroup.add(airValve);
+
+      // Bottom Pressurized Water Volume (anchored at y = -1.15)
+      const aWaterGeo = new THREE.CylinderGeometry(0.75, 0.75, 2.25, 28);
+      aWaterGeo.translate(0, 1.125, 0);
+      accumWaterMesh = new THREE.Mesh(aWaterGeo, mats.waterBlue);
+      accumWaterMesh.position.y = -1.15;
+      accumWaterMesh.scale.y = 0.45;
+      accumGroup.add(accumWaterMesh);
+
+      // Top Yellow/Gold Compressed Air Cushion (anchored at y = +1.15, scales downward)
+      const aAirGeo = new THREE.CylinderGeometry(0.75, 0.75, 2.25, 28);
+      aAirGeo.translate(0, -1.125, 0);
+      accumAirMesh = new THREE.Mesh(aAirGeo, mats.airGold);
+      accumAirMesh.position.y = 1.15;
+      accumAirMesh.scale.y = 0.55;
+      accumGroup.add(accumAirMesh);
+
+      // Flexible Black Rubber Bladder / Diaphragm Disc separating Air & Water
+      accumBladderMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.77, 0.77, 0.09, 28), mats.rubberBlack);
+      accumBladderMesh.position.y = -0.14;
+      accumGroup.add(accumBladderMesh);
+
+      scene.add(accumGroup);
+
+      // -----------------------------------------------------------------------
+      // 5. DUAL-SOURCE MARINE BOILER / CALORIFIER (בוילר כפול) at x = 3.0
+      // -----------------------------------------------------------------------
+      const boilerGroup = new THREE.Group();
+      boilerGroup.position.set(3.0, 1.65, 0);
+
+      // Insulated Stainless Outer Cylinder (Cutaway)
+      const bShell = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 2.65, 32), boilerShellMat);
+      boilerGroup.add(bShell);
+
+      // Internal Water Volume (color shifts Blue -> Orange-Red with temp!)
+      const bWater = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 2.45, 28), boilerWaterMat);
+      boilerGroup.add(bWater);
+
+      // Top & Bottom Stainless Caps
+      [-1.34, 1.34].forEach((by) => {
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.07, 1.07, 0.12, 32), mats.stainless);
+        cap.position.y = by;
+        boilerGroup.add(cap);
+      });
+
+      // Internal Copper Helical Heat-Exchanger Coil (Engine Coolant Source)
+      const coilPts = [];
+      const coilTurns = 6;
+      for (let i = 0; i <= 120; i++) {
+        const u = i / 120;
+        const a = u * coilTurns * Math.PI * 2;
+        coilPts.push(new THREE.Vector3(Math.cos(a) * 0.56, -0.95 + u * 1.9, Math.sin(a) * 0.56));
+      }
+      const coilCurve = new THREE.CatmullRomCurve3(coilPts);
+      boilerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(coilCurve, 120, 0.065, 10, false), engineCoilMat));
+
+      // Two Engine Coolant Hoses exiting back (-Z) of Boiler
+      [-0.75, 0.75].forEach((hy) => {
+        const hMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 14), mats.coolantHose);
+        hMesh.rotation.x = Math.PI / 2;
+        hMesh.position.set(0.35, hy, -1.35);
+        boilerGroup.add(hMesh);
+      });
+
+      // Electric 220V Immersion Heating Element (U-shaped rod entering from front-right)
+      const elemCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.95, -0.45, 0.25),
+        new THREE.Vector3(-0.35, -0.45, 0.25),
+        new THREE.Vector3(-0.45, -0.15, 0.25),
+        new THREE.Vector3(-0.35, 0.15, 0.25),
+        new THREE.Vector3(0.95, 0.15, 0.25)
+      ]);
+      boilerGroup.add(new THREE.Mesh(new THREE.TubeGeometry(elemCurve, 32, 0.055, 8, false), shoreElementMat));
+
+      // Top T&P Safety Relief Valve (שסתום פורק לחץ וטמפרטורה)
+      const tpValve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.42, 14), mats.brass);
+      tpValve.position.set(-0.55, 1.58, 0);
+      boilerGroup.add(tpValve);
+      const tpLever = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.08), mats.redValve);
+      tpLever.position.set(-0.42, 1.78, 0);
+      boilerGroup.add(tpLever);
+
+      // Thermostatic Mixing Valve on Top-Right
+      const mixValve = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.38, 16), mats.steel);
+      mixValve.position.set(0.45, 1.56, 0);
+      boilerGroup.add(mixValve);
+
+      scene.add(boilerGroup);
+
+      // -----------------------------------------------------------------------
+      // 6. GALLEY SINK & GOOSENECK FAUCET (כיור וברז מטבח) at x = 6.2
+      // -----------------------------------------------------------------------
+      const sinkGroup = new THREE.Group();
+      sinkGroup.position.set(6.2, 1.25, 0);
+
+      // Countertop & Recessed Basin
+      const counter = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.18, 2.1), mats.steel);
+      counter.position.y = 0.65;
+      sinkGroup.add(counter);
+
+      const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.62, 0.65, 28, 1, true), mats.sinkPorcelain);
+      basin.position.y = 0.35;
+      sinkGroup.add(basin);
+      const basinFloor = new THREE.Mesh(new THREE.CircleGeometry(0.62, 24), mats.sinkPorcelain);
+      basinFloor.rotation.x = -Math.PI / 2;
+      basinFloor.position.y = 0.03;
+      sinkGroup.add(basinFloor);
+
+      // Chrome Gooseneck Faucet Spout
+      const spoutCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.72, -0.78),
+        new THREE.Vector3(0, 1.75, -0.78),
+        new THREE.Vector3(0, 2.08, -0.35),
+        new THREE.Vector3(0, 1.75, 0.0)
+      ]);
+      sinkGroup.add(new THREE.Mesh(new THREE.TubeGeometry(spoutCurve, 28, 0.075, 12, false), mats.stainless));
+
+      // Animated Falling Water Stream into Sink
+      faucetStreamMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8, transparent: true, opacity: 0, roughness: 0.1
+      });
+      faucetStreamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 1.72, 14), faucetStreamMat);
+      faucetStreamMesh.position.set(0, 0.88, 0);
+      sinkGroup.add(faucetStreamMesh);
+
+      scene.add(sinkGroup);
+
+      // -----------------------------------------------------------------------
+      // 7. PLUMBING PIPES (Cold Blue & Hot Red) + FLOW PARTICLES
+      // -----------------------------------------------------------------------
+      curveTankToStrainer = addPipe([
+        new THREE.Vector3(-5.35, 0.50, 0),
+        new THREE.Vector3(-4.88, 0.50, 0)
+      ]);
+      curveStrainerToPump = addPipe([
+        new THREE.Vector3(-4.12, 0.72, 0),
+        new THREE.Vector3(-3.35, 0.72, 0)
+      ]);
+      curvePumpToAccum = addPipe([
+        new THREE.Vector3(-1.65, 0.78, 0),
+        new THREE.Vector3(-0.85, 0.78, 0),
+        new THREE.Vector3(0.0, 0.32, 0)
+      ]);
+      curveAccumToBoiler = addPipe([
+        new THREE.Vector3(0.0, 0.32, 0),
+        new THREE.Vector3(1.45, 0.32, 0),
+        new THREE.Vector3(2.05, 0.55, 0)
+      ]);
+      curveAccumToFaucetCold = addPipe([
+        new THREE.Vector3(1.45, 0.32, 0),
+        new THREE.Vector3(1.45, 0.32, 1.15),
+        new THREE.Vector3(5.65, 0.32, 1.15),
+        new THREE.Vector3(6.2, 1.85, -0.78)
+      ]);
+      curveBoilerToFaucetHot = addPipe([
+        new THREE.Vector3(3.45, 3.25, 0),
+        new THREE.Vector3(4.85, 3.25, -0.45),
+        new THREE.Vector3(6.2, 1.85, -0.78)
+      ], 0.085, mats.hotPipe);
+
+      // Flow Particles
+      const pGeo = new THREE.SphereGeometry(0.08, 8, 8);
+      [curveTankToStrainer, curveStrainerToPump, curvePumpToAccum, curveAccumToBoiler, curveAccumToFaucetCold].forEach((c) => {
+        for (let i = 0; i < 10; i++) {
+          const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.92 });
+          const mesh = new THREE.Mesh(pGeo, mat);
+          scene.add(mesh);
+          coldParticles.push({ mesh, mat, curve: c, t: i / 10 });
+        }
+      });
+
+      for (let i = 0; i < 14; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.92 });
+        const mesh = new THREE.Mesh(pGeo, mat);
+        scene.add(mesh);
+        hotParticles.push({ mesh, mat, curve: curveBoilerToFaucetHot, t: i / 14 });
+      }
+
+      // Hidden Leak Drip Particles at Pipe Joint (x = 1.45, y = 0.32, z = 0)
+      const dripGeo = new THREE.SphereGeometry(0.075, 8, 8);
+      for (let i = 0; i < 14; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
+        const mesh = new THREE.Mesh(dripGeo, mat);
+        scene.add(mesh);
+        leakDrips.push({ mesh, mat, t: i / 14 });
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. 3D PROJECTED BILINGUAL LABELS (Hebrew + English)
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        { text: 'מיכל מים מתוקים / Freshwater Tank',  cls: '',       pos: new THREE.Vector3(-6.8, 3.35, 0) },
+        { text: 'מסנן ראשוני / Strainer',              cls: '',       pos: new THREE.Vector3(-4.5, 1.55, 0) },
+        { text: 'משאבת לחץ ופרסוסטט / Hydrophore',     cls: 'safe',   pos: new THREE.Vector3(-2.4, 2.35, 0) },
+        { text: 'מיכל התפשטות / Accumulator Tank',     cls: 'air',    pos: new THREE.Vector3(0.0, 3.85, 0) },
+        { text: 'בוילר כפול / Dual-Source Boiler',     cls: 'hot',    pos: new THREE.Vector3(3.0, 3.65, 0) },
+        { text: 'ברז וכיור מטבח / Galley Faucet',      cls: '',       pos: new THREE.Vector3(6.2, 3.65, -0.35) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE PHYSICS, BLADDER, BOILER TEMP, PARTICLES & TELEMETRY
+    // =========================================================================
+    const colColdBlue = new THREE.Color(0x38bdf8);
+    const colHotOrange = new THREE.Color(0xf97316);
+    const colAirWhite = new THREE.Color(0xf8fafc);
+    const colHotRed = new THREE.Color(0xef4444);
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = isPlaying ? deltaSec * speedMultiplier : 0;
+      const now = performance.now() * 0.001;
+
+      // 1. Outflow Rate from Faucet & Hidden Leak
+      let outflow = 0;
+      if (faucetState === 'low') outflow = 0.28;
+      else if (faucetState === 'full') outflow = 0.72;
+      if (faultMode === 'hidden_leak') outflow += 0.16;
+
+      // 2. Pressure Switch & Accumulator Cushioning Physics
+      // Normal accumulator gives slow pressure changes; Waterlogged gives 7x faster spikes ("תקתוקים"!)
+      const pressureSensitivity = (faultMode === 'waterlogged') ? 7.5 : 1.0;
+
+      if (faultMode === 'empty_tank') {
+        tankLevelPct = THREE.MathUtils.lerp(tankLevelPct, 0, Math.min(1, deltaSec * 2.5));
+        systemPressure = THREE.MathUtils.lerp(systemPressure, 0.1, Math.min(1, deltaSec * 3.0));
+        pumpRunning = true; // Runs continuously dry!
+        pumpOverheat = Math.min(1, pumpOverheat + dt * 0.25);
+      } else {
+        pumpOverheat = Math.max(0, pumpOverheat - dt * 0.5);
+        // Gentle tank consumption when faucet open (wraps smoothly for demo)
+        if (outflow > 0) {
+          tankLevelPct = Math.max(25, tankLevelPct - outflow * dt * 0.8);
+        } else {
+          tankLevelPct = THREE.MathUtils.lerp(tankLevelPct, 78, Math.min(1, deltaSec * 0.4));
+        }
+
+        // Pressure Switch Hysteresis: Cut-in at 1.8 Bar, Cut-out at 2.8 Bar
+        if (systemPressure <= 1.8) pumpRunning = true;
+        else if (systemPressure >= 2.8) pumpRunning = false;
+
+        const pumpInflow = pumpRunning ? 0.82 : 0.0;
+        systemPressure = THREE.MathUtils.clamp(
+          systemPressure + (pumpInflow - outflow) * dt * pressureSensitivity,
+          0.2,
+          3.4
+        );
+      }
+
+      // 3. Animate Tank Water Level
+      tankWaterMesh.scale.y = Math.max(0.01, tankLevelPct / 100);
+      tankWaterMesh.visible = tankLevelPct > 1.0;
+
+      // 4. Animate Accumulator Tank Bladder & Air Cushion
+      // Normal: Higher pressure -> more water enters bottom, compressing yellow air cushion at top
+      // Waterlogged: Air cushion gone (0.02), water fills almost 100%!
+      let waterRatio = 0.45;
+      if (faultMode === 'waterlogged') {
+        waterRatio = 0.96;
+      } else {
+        waterRatio = THREE.MathUtils.clamp((systemPressure - 0.5) / 3.2, 0.12, 0.78);
+      }
+      accumWaterMesh.scale.y = THREE.MathUtils.lerp(accumWaterMesh.scale.y, waterRatio, 0.15);
+      accumAirMesh.scale.y = THREE.MathUtils.lerp(accumAirMesh.scale.y, Math.max(0.02, 1.0 - waterRatio), 0.15);
+      accumBladderMesh.position.y = -1.15 + accumWaterMesh.scale.y * 2.25;
+
+      // 5. Animate Pump Diaphragm Pulse, LED, Overheat Glow & Analog Gauge Needle
+      if (pumpRunning && isPlaying) {
+        const pulse = 1.0 + Math.sin(now * 28) * 0.06;
+        pumpDiaphragmMesh.scale.set(1, pulse, pulse);
+        pressureSwitchLedMat.color.setHex(faultMode === 'empty_tank' ? 0xef4444 : 0x38bdf8);
+      } else {
+        pumpDiaphragmMesh.scale.set(1, 1, 1);
+        pressureSwitchLedMat.color.setHex(0x10b981);
+      }
+      pumpMotorMat.emissive.copy(colHotRed);
+      pumpMotorMat.emissiveIntensity = pumpOverheat * 1.1;
+
+      // Analog Gauge Needle (0 Bar = +2.1 rad, 4 Bar = -2.1 rad)
+      const needleAngle = THREE.MathUtils.lerp(2.1, -2.1, systemPressure / 4.0);
+      gaugeNeedlePivot.rotation.z = THREE.MathUtils.lerp(gaugeNeedlePivot.rotation.z, needleAngle, 0.2);
+
+      // 6. Boiler Temperature & Heating Elements Glow
+      let targetBoilerTemp = 22;
+      if (engineHeatOn && shoreHeatOn) targetBoilerTemp = 78;
+      else if (engineHeatOn) targetBoilerTemp = 68;
+      else if (shoreHeatOn) targetBoilerTemp = 62;
+      boilerTempC = THREE.MathUtils.lerp(boilerTempC, targetBoilerTemp, Math.min(1, deltaSec * 0.9));
+
+      const tempNorm = THREE.MathUtils.clamp((boilerTempC - 22) / 56, 0, 1);
+      boilerWaterMat.color.copy(colColdBlue).lerp(colHotOrange, tempNorm);
+
+      engineCoilMat.emissiveIntensity = engineHeatOn ? 0.75 : 0.0;
+      shoreElementMat.emissiveIntensity = shoreHeatOn ? 1.15 : 0.0;
+
+      // 7. Faucet Water Stream
+      if (faucetState !== 'closed' && faultMode !== 'empty_tank') {
+        faucetStreamMat.opacity = faucetState === 'full' ? 0.85 : 0.45;
+        const streamScale = faucetState === 'full' ? 1.15 : 0.55;
+        faucetStreamMesh.scale.set(streamScale, 1, streamScale);
+        faucetStreamMat.color.copy(colColdBlue).lerp(colHotOrange, tempNorm * 0.5);
+      } else {
+        faucetStreamMat.opacity = 0;
+      }
+
+      // 8. Pipe Flow Particles
+      const flowVel = (outflow > 0 || pumpRunning) ? (0.35 + outflow * 0.85) : 0;
+      for (let i = 0; i < coldParticles.length; i++) {
+        const p = coldParticles[i];
+        p.mesh.visible = flowVel > 0.05;
+        if (p.mesh.visible) {
+          p.t = (p.t + dt * flowVel) % 1;
+          p.mesh.position.copy(p.curve.getPointAt(p.t));
+          p.mat.color.copy(faultMode === 'empty_tank' ? colAirWhite : colColdBlue);
+        }
+      }
+
+      for (let i = 0; i < hotParticles.length; i++) {
+        const p = hotParticles[i];
+        p.mesh.visible = (faucetState !== 'closed') && (faultMode !== 'empty_tank');
+        if (p.mesh.visible) {
+          p.t = (p.t + dt * flowVel) % 1;
+          p.mesh.position.copy(p.curve.getPointAt(p.t));
+          p.mat.color.copy(colColdBlue).lerp(colHotOrange, tempNorm);
+        }
+      }
+
+      // Hidden Leak Drip Particles
+      for (let i = 0; i < leakDrips.length; i++) {
+        const d = leakDrips[i];
+        if (faultMode === 'hidden_leak') {
+          d.t = (d.t + dt * 1.1) % 1;
+          d.mesh.position.set(1.45, 0.30 - d.t * 0.55, 0);
+          d.mat.opacity = 1 - d.t * 0.5;
+        } else {
+          d.mat.opacity = 0;
+        }
+      }
+
+      // 9. Update Telemetry HUD
+      updateTelemetryHUD();
+
+      // 10. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+
+      // 11. Smooth Camera Preset Lerp
+      if (camLerpActive) {
+        camera.position.lerp(camTargetPos, 0.08);
+        controls.target.lerp(camTargetLook, 0.08);
+        if (camera.position.distanceTo(camTargetPos) < 0.06) camLerpActive = false;
+      }
+    }
+
+    function updateTelemetryHUD() {
+      document.getElementById('hud-pressure').textContent = `${systemPressure.toFixed(1)} Bar`;
+      document.getElementById('hud-pressure-bar').style.width = `${Math.min(100, (systemPressure / 4.0) * 100)}%`;
+      document.getElementById('hud-temp').textContent = `${Math.round(boilerTempC)}°C`;
+      document.getElementById('hud-tank').textContent = `${Math.round(tankLevelPct)}%`;
+
+      const pumpEl = document.getElementById('hud-pump');
+      const cardPump = document.getElementById('card-pump');
+
+      if (faultMode === 'empty_tank') {
+        pumpEl.textContent = 'רצה יבש! 🔥';
+        pumpEl.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+        cardPump.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+      } else if (faultMode === 'waterlogged' && faucetState === 'low') {
+        pumpEl.textContent = pumpRunning ? 'תקתוקים! ON' : 'תקתוקים! OFF';
+        pumpEl.className = 'text-xs sm:text-sm font-extrabold text-amber-300 mt-0.5';
+        cardPump.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+      } else if (pumpRunning) {
+        pumpEl.textContent = 'עובדת (ON)';
+        pumpEl.className = 'text-xs sm:text-sm font-extrabold text-sky-300 mt-0.5';
+        cardPump.style.borderColor = 'rgba(56, 189, 248, 0.7)';
+      } else {
+        pumpEl.textContent = 'כבויה (OFF)';
+        pumpEl.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5';
+        cardPump.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+      }
+
+      const srcEl = document.getElementById('hud-boiler-src');
+      if (engineHeatOn && shoreHeatOn) srcEl.textContent = 'מנוע + 220V';
+      else if (engineHeatOn) srcEl.textContent = 'חימום ממנוע';
+      else if (shoreHeatOn) srcEl.textContent = 'חשמל חוף 220V';
+      else srcEl.textContent = 'ללא חימום (קר)';
+    }
+
+    // =========================================================================
+    // 6. UI CONTROLS & FAULT SIMULATOR
+    // =========================================================================
+    function setFaucet(state) {
+      faucetState = state;
+      const idleCls = 'faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-bold transition cursor-pointer bg-slate-800/85 text-slate-300 hover:text-white border border-slate-700/60';
+      document.getElementById('btn-faucet-closed').className = state === 'closed'
+        ? 'faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-slate-600 text-white shadow' : idleCls;
+      document.getElementById('btn-faucet-low').className = state === 'low'
+        ? 'faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-sky-500 text-slate-950 shadow' : idleCls;
+      document.getElementById('btn-faucet-full').className = state === 'full'
+        ? 'faucet-btn py-1.5 px-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer bg-cyan-400 text-slate-950 shadow' : idleCls;
+    }
+
+    function setFaultMode(mode) {
+      faultMode = mode;
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === mode;
+        if (active) {
+          btn.className = mode === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      const banner = document.getElementById('fault-banner');
+      const icon = document.getElementById('banner-icon');
+      const title = document.getElementById('banner-title');
+      const desc = document.getElementById('banner-desc');
+      const tip = document.getElementById('bottom-tip-text');
+
+      if (mode === 'normal') {
+        banner.classList.add('hidden');
+        tip.textContent = 'מיכל ההתפשטות (Accumulator) מכיל כרית אוויר דחוסה המרככת את עליות וירידות הלחץ, מונעת "תקתוקים" של משאבת הלחץ ושומרת על זרם מים אחיד בברז.';
+      } else if (mode === 'waterlogged') {
+        setFaucet('low');
+        icon.textContent = '🎈';
+        title.textContent = 'תקלה: איבוד אוויר במיכל התפשטות ("תקתוקים" / Water Hammer)';
+        desc.textContent = 'כרית האוויר נעלמה ומיכל ההתפשטות התמלא במים. בזרם חלש המשאבה נדלקת ונכבית בקצב מהיר מאוד! פתרון: ניפוח אוויר בוונטיל העליון (לרוב כ-1.5 Bar) או החלפת דיאפרגמה.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'שאלת מבחן קלאסית: משאבת הידרופור ש"מתקתקת" (נדלקת ונכבית מהר) בפתיחת ברז מעידה על איבוד לחץ האוויר או קרע בדיאפרגמה של מיכל ההתפשטות.';
+      } else if (mode === 'hidden_leak') {
+        setFaucet('closed');
+        icon.textContent = '💧';
+        title.textContent = 'תקלה: דליפה סמויה בצנרת / שסתום אל-חזור דולף';
+        desc.textContent = 'שים לב! הברז סגור אך הלחץ יורד בהדרגה והמשאבה נדלקת מעצמה מדי פעם! פעולת סקיפר: כבה את מפסק המשאבה בלוח החשמל, בדוק חיבורי צנרת ובילג\' לאיתור הדליפה.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'משאבת מים מתוקים שנדלקת מדי פעם כשכל הברזים סגורים מעידה על דליפה בצנרת או על שסתום אל-חזור דולף במשאבה.';
+      } else if (mode === 'empty_tank') {
+        icon.textContent = '🚨';
+        title.textContent = 'תקלה: מיכל מים ריק / משיכת אוויר (Air Lock)';
+        desc.textContent = 'המיכל התרוקן, בועות אוויר נשאבות לצנרת, הלחץ צונח ל-0 Bar והמשאבה רצה יבש ומתחממת! פעולת סקיפר: כבה מיד את מפסק המשאבה בלוח החשמל למניעת שריפתה ומלא מים.';
+        banner.classList.remove('hidden');
+        tip.textContent = 'כשמיכל המים מתרוקן, יש לכבות מיד את מפסק ההידרופור בלוח החשמל — עבודה ממושכת ללא מים עלולה לשרוף את המשאבה.';
+      }
+    }
+
+    function setCameraPreset(pos, look) {
+      camTargetPos.set(...pos);
+      camTargetLook.set(...look);
+      camLerpActive = true;
+    }
+
+    function initControlsUI() {
+      document.getElementById('btn-faucet-closed').addEventListener('click', () => setFaucet('closed'));
+      document.getElementById('btn-faucet-low').addEventListener('click', () => setFaucet('low'));
+      document.getElementById('btn-faucet-full').addEventListener('click', () => setFaucet('full'));
+
+      document.getElementById('toggle-engine-heat').addEventListener('change', (e) => {
+        engineHeatOn = e.target.checked;
+      });
+      document.getElementById('toggle-shore-heat').addEventListener('change', (e) => {
+        shoreHeatOn = e.target.checked;
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+      document.getElementById('btn-fix-fault').addEventListener('click', () => setFaultMode('normal'));
+
+      const btnPlayPause = document.getElementById('btn-play-pause');
+      btnPlayPause.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        btnPlayPause.textContent = isPlaying ? '⏸ השהה' : '▶ הפעל';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        speedMultiplier = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${speedMultiplier.toFixed(2)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        tankShellMat.opacity = showCutaway ? 0.24 : 0.85;
+        accumShellMat.opacity = showCutaway ? 0.24 : 0.88;
+        boilerShellMat.opacity = showCutaway ? 0.24 : 0.90;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      // Camera Presets
+      document.getElementById('btn-cam-overview').addEventListener('click', () => setCameraPreset([0.2, 5.4, 15.8], [0.0, 1.6, 0]));
+      document.getElementById('btn-cam-accum').addEventListener('click', () => setCameraPreset([-0.8, 2.2, 5.6], [-0.4, 1.4, 0]));
+      document.getElementById('btn-cam-boiler').addEventListener('click', () => setCameraPreset([3.2, 2.4, 5.8], [3.0, 1.65, 0]));
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.max(0, Math.min((now - lastTime) / 1000, 0.1)); // never negative
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildFreshwaterSystem();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

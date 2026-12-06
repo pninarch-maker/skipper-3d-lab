@@ -1,0 +1,1225 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מודול #13: מערכות היגוי בספינה (מכני, הידראולי והגה חירום)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Hebrew-friendly Modern Font (Heebo) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Three.js r128 & OrbitControls (Reliable CDN) -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Heebo', system-ui, -apple-system, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #132842 0%, #0b1623 64%, #050b12 100%);
+      color: #f1f5f9;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+
+    /* Marine Engineering Glassmorphism */
+    .glass-panel {
+      background: rgba(11, 22, 35, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(0, 212, 255, 0.22);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(148, 163, 184, 0.28);
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #00d4ff;
+      border: 2px solid #e0f2fe;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(0, 212, 255, 0.65);
+      transition: transform 0.15s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    /* 3D Projected HTML Labels */
+    #labels-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      overflow: hidden;
+    }
+
+    .part-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(11, 22, 35, 0.92);
+      border: 1px solid rgba(0, 212, 255, 0.55);
+      color: #f8fafc;
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 10.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .part-label::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #00d4ff;
+      flex-shrink: 0;
+    }
+
+    .part-label.amber::before  { background: #f59e0b; }
+    .part-label.danger::before { background: #ef4444; }
+    .part-label.safe::before   { background: #10b981; }
+
+    /* Fault Alert Pulse */
+    @keyframes alarmPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45); }
+      50%      { box-shadow: 0 0 22px 6px rgba(239, 68, 68, 0.72); }
+    }
+    .alarm-pulse {
+      animation: alarmPulse 1.2s infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Viewport -->
+  <div id="canvas-container"></div>
+
+  <!-- 3D Projected Labels Overlay -->
+  <div id="labels-layer"></div>
+
+  <!-- Top-Left Live Telemetry HUD & Mini Rudder Compass -->
+  <section class="glass-panel fixed top-3 left-3 z-20 rounded-2xl p-3 w-64 sm:w-72">
+    <div class="flex items-center gap-2 border-b border-slate-700/60 pb-2 mb-2">
+      <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 text-base shrink-0">🧭</span>
+      <div>
+        <h1 class="text-xs sm:text-sm font-extrabold text-white leading-tight">מערכות היגוי בספינה</h1>
+        <p class="text-[10px] text-cyan-300/90 font-medium">מודול #13 • משיט 30/60</p>
+      </div>
+    </div>
+
+    <!-- Mini Bow / Rudder Angle Graphic -->
+    <div class="flex items-center justify-between gap-2 bg-slate-900/75 rounded-xl p-2 border border-slate-700/60 mb-2">
+      <svg id="rudder-svg" viewBox="0 0 110 74" class="w-24 h-16 shrink-0">
+        <!-- Port (Red) & Starboard (Green) Arcs -->
+        <path d="M 55 58 A 34 34 0 0 1 25 40" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round" opacity="0.75" />
+        <path d="M 55 58 A 34 34 0 0 0 85 40" fill="none" stroke="#10b981" stroke-width="4" stroke-linecap="round" opacity="0.75" />
+        <!-- Boat Hull Outline (Bow Up) -->
+        <path d="M 55 6 C 67 18, 70 36, 66 56 L 44 56 C 40 36, 43 18, 55 6 Z" fill="#1e3a5f" stroke="#38bdf8" stroke-width="1.5" />
+        <!-- Rotating Rudder Indicator Line -->
+        <g id="svg-rudder-group" transform="translate(55, 56) rotate(0)">
+          <line x1="0" y1="0" x2="0" y2="16" stroke="#f59e0b" stroke-width="3.5" stroke-linecap="round" />
+          <circle cx="0" cy="0" r="3" fill="#00d4ff" />
+        </g>
+        <text x="16" y="34" fill="#fca5a5" font-size="8" font-weight="700" text-anchor="middle">שמאל</text>
+        <text x="94" y="34" fill="#6ee7b7" font-size="8" font-weight="700" text-anchor="middle">ימין</text>
+      </svg>
+
+      <div class="flex-1 text-center">
+        <div class="text-[10px] text-slate-400">זווית לוח הגה</div>
+        <div id="hud-angle" class="text-lg font-extrabold text-cyan-300 tabular-nums leading-tight" dir="ltr">0°</div>
+        <div id="hud-side" class="text-[11px] font-bold text-slate-300 mt-0.5">אמצע (Amidships)</div>
+      </div>
+    </div>
+
+    <!-- System Status Readout -->
+    <div id="card-status" class="bg-slate-900/75 rounded-xl px-2.5 py-1.5 border border-slate-700/60 transition-colors">
+      <div class="flex items-center justify-between text-[10px] text-slate-400">
+        <span id="hud-metric-label">מתח כבלים (Mechanical)</span>
+        <span id="hud-mode-badge" class="text-cyan-300 font-bold">מכני</span>
+      </div>
+      <div id="hud-metric-val" class="text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5">תקין ומאוזן</div>
+    </div>
+  </section>
+
+  <!-- Top-Center Fault Alert Banner -->
+  <div id="fault-banner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-30 max-w-md w-[92vw] sm:w-auto rounded-2xl px-4 py-2.5 bg-red-950/94 border border-red-500/85 text-red-100 text-xs shadow-2xl alarm-pulse backdrop-blur-md">
+    <div class="flex items-start gap-2.5">
+      <span id="banner-icon" class="text-xl leading-none mt-0.5">🚨</span>
+      <div class="flex-1">
+        <div id="banner-title" class="font-extrabold text-red-300"></div>
+        <div id="banner-desc" class="text-[11px] text-red-100/95 mt-0.5 leading-snug"></div>
+      </div>
+      <button id="btn-fix-fault" class="shrink-0 px-2.5 py-1 rounded-lg bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold transition cursor-pointer">
+        תקן
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Right Control Panel (RTL, Collapsible) -->
+  <aside id="control-panel" class="glass-panel fixed top-3 right-3 z-20 w-72 sm:w-80 max-h-[82vh] flex flex-col rounded-2xl p-3.5 text-right transition-all duration-300">
+    <!-- Header & Collapse Toggle -->
+    <div class="flex items-center justify-between gap-2 shrink-0 pb-2 border-b border-slate-700/50">
+      <div class="flex items-center gap-2">
+        <span class="text-cyan-400 text-base">🎛️</span>
+        <span class="text-sm font-bold text-white">שליטה, מערכות ותקלות</span>
+      </div>
+      <button id="btn-collapse" title="מזער / הרחב" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/40 transition cursor-pointer">
+        <svg id="collapse-icon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div id="panel-body" class="mt-2.5 space-y-2.5 overflow-y-auto custom-scroll pr-0.5">
+      <!-- 3-Mode Switcher -->
+      <div class="bg-slate-900/75 rounded-xl p-2 border border-slate-700/60">
+        <div class="text-[11px] font-bold text-cyan-300 mb-1.5">בחר מערכת היגוי:</div>
+        <div class="space-y-1">
+          <button data-mode="mechanical" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-cyan-500/25 border-cyan-400 text-white">
+            1. היגוי מכני (כבלים ורבע גזרה)
+          </button>
+          <button data-mode="hydraulic" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-cyan-400/60">
+            2. היגוי הידראולי (משאבה ובוכנה)
+          </button>
+          <button data-mode="emergency" class="mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            3. הגה חירום (Emergency Tiller)
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Rudder / Helm Slider -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50 space-y-2">
+        <div>
+          <div class="flex justify-between text-[11.5px] mb-1">
+            <span class="text-slate-300 font-medium">שליטה בהגה (שמאל / ימין)</span>
+            <span id="slider-angle-display" class="text-cyan-300 font-extrabold tabular-nums" dir="ltr">0°</span>
+          </div>
+          <input id="rudder-slider" type="range" min="-35" max="35" step="1" value="0" dir="ltr" />
+          <div class="flex justify-between text-[9.5px] mt-0.5" dir="ltr">
+            <span class="text-red-400 font-bold">-35° שמאל (Port)</span>
+            <span class="text-slate-400">0°</span>
+            <span class="text-emerald-400 font-bold">+35° ימין (Stbd)</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-slate-700/50">
+          <button id="btn-auto-steer" class="py-1.5 px-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 text-xs font-extrabold transition cursor-pointer">
+            ⏸ הדגמה אוטומטית
+          </button>
+          <button id="btn-center-rudder" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+            🎯 מרכז הגה (0°)
+          </button>
+        </div>
+
+        <div>
+          <div class="flex justify-between text-[10.5px] text-slate-400 mb-1">
+            <span>מהירות הדגמה</span>
+            <span id="speed-display" class="text-cyan-300 font-bold tabular-nums" dir="ltr">1.0x</span>
+          </div>
+          <input id="speed-slider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+        </div>
+      </div>
+
+      <!-- Exam Fault Simulator -->
+      <div class="bg-slate-900/65 rounded-xl p-2.5 border border-slate-700/50">
+        <div class="text-xs font-bold text-amber-300 mb-1.5">🔧 סימולטור תקלות למבחן:</div>
+        <div class="space-y-1" id="fault-buttons">
+          <button data-fault="normal" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200">
+            1. מערכת תקינה (Normal)
+          </button>
+          <button data-fault="cable_snap" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-red-400/60">
+            2. קריעת כבל היגוי (Cable Snap)
+          </button>
+          <button data-fault="hydraulic_air" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-amber-400/60">
+            3. אוויר / נזילה בהידראוליקה
+          </button>
+          <button data-fault="emergency_bypass" class="fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-cyan-400/60">
+            4. מעבר להגה חירום (Bypass)
+          </button>
+        </div>
+      </div>
+
+      <!-- View Controls -->
+      <div class="grid grid-cols-2 gap-1.5">
+        <label class="flex items-center justify-between bg-slate-900/60 px-2.5 py-1.5 rounded-xl border border-slate-700/50 cursor-pointer">
+          <span class="text-[11px] text-slate-200 font-medium">חתך גוף שקוף</span>
+          <input id="toggle-cutaway" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+        </label>
+        <label class="flex items-center justify-between bg-slate-900/60 px-2.5 py-1.5 rounded-xl border border-slate-700/50 cursor-pointer">
+          <span class="text-[11px] text-slate-200 font-medium">תוויות חלקים</span>
+          <input id="toggle-labels" type="checkbox" checked class="w-3.5 h-3.5 accent-cyan-400 cursor-pointer" />
+        </label>
+      </div>
+
+      <button id="btn-reset-cam" class="w-full py-1.5 px-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-600/50 transition cursor-pointer">
+        🎥 איפוס זווית מצלמה
+      </button>
+    </div>
+  </aside>
+
+  <!-- Bottom Contextual Skipper Knowledge Bar -->
+  <footer class="glass-panel fixed bottom-3 left-1/2 -translate-x-1/2 z-20 w-[96vw] max-w-5xl rounded-2xl px-4 py-2.5">
+    <div class="flex items-start sm:items-center gap-2 text-xs">
+      <span class="shrink-0 px-2 py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/45 text-cyan-300 font-bold text-[11px]">דגש למבחן:</span>
+      <span id="bottom-tip-text" class="text-slate-200 leading-snug">
+        בהיגוי מכני, סיבוב גלגל ההגה מניע שרשרת וכבלי פלדה דרך גלגלות הכוונה (Sheaves) אל רבע הגזרה (Quadrant) שעל ציר ההגה. יש לבדוק בקביעות מתח כבלים, מתחנים ומעצורי הגה.
+      </span>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. SIMULATION STATE
+    // =========================================================================
+    let currentMode = 'mechanical';   // 'mechanical' | 'hydraulic' | 'emergency'
+    let faultMode = 'normal';         // 'normal' | 'cable_snap' | 'hydraulic_air' | 'emergency_bypass'
+    let autoSteer = true;
+    let simSpeed = 1.0;
+    let showCutaway = true;
+    let showLabels = true;
+
+    let autoPhase = 0;
+    let helmInputDeg = 0;             // -35° (Port) to +35° (Starboard)
+    let actualRudderDeg = 0;          // Actual rudder blade angle
+    let prevHelmDeg = 0;
+    let helmVelocity = 0;
+
+    // Three.js Core
+    let scene, camera, renderer, controls;
+    let hullCutawayMat, deckCutawayMat, waterMesh;
+    let rudderAssemblyGroup, deckPlateMesh;
+
+    // Mode 1: Mechanical
+    let mechGroup, mechWheelGroup, mechSprocketGroup, quadrantGroup;
+    let chainLinks = [];
+    let stbdCableMesh, portCableMesh, snappedCableGroup, cableSparkMesh;
+
+    // Mode 2: Hydraulic
+    let hydGroup, hydWheelGroup, tillerArmGroup, hydPistonRodMesh, bypassHandleMesh;
+    let portHoseCurve, stbdHoseCurve;
+    const oilParticles = [];
+    const leakDrips = [];
+
+    // Mode 3: Emergency Tiller
+    let emergGroup, emergTillerPivot, emergArrowGroup;
+
+    // 3D Projected Labels
+    const labelTargets = [];
+
+    // =========================================================================
+    // 2. INITIALIZE SCENE, CAMERA & STUDIO LIGHTING
+    // =========================================================================
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x0b1623, 0.013);
+
+      camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 140);
+      camera.position.set(-1.2, 5.4, 11.4);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.24;
+      container.appendChild(renderer.domElement);
+
+      controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.07;
+      controls.target.set(-0.6, 0.9, 0);
+      controls.minDistance = 4.2;
+      controls.maxDistance = 24;
+      controls.maxPolarAngle = Math.PI * 0.9;
+
+      // Bright, Well-Balanced 3D Studio Lighting
+      scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e3a5f, 0.95));
+      scene.add(new THREE.AmbientLight(0xdbeafe, 0.6));
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+      keyLight.position.set(10, 15, 14);
+      keyLight.castShadow = true;
+      scene.add(keyLight);
+
+      const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.72);
+      fillLight.position.set(-12, 8, -10);
+      scene.add(fillLight);
+
+      const underLight = new THREE.DirectionalLight(0x00d4ff, 0.45);
+      underLight.position.set(-4, -8, 6);
+      scene.add(underLight);
+    }
+
+    // =========================================================================
+    // 3. SHARED MATERIALS
+    // =========================================================================
+    const mats = {
+      stainless: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.16 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.84, roughness: 0.28 }),
+      forgedSteel: new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.80, roughness: 0.34 }),
+      bronze: new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.86, roughness: 0.24 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.86, roughness: 0.22 }),
+      pedestalWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.22, roughness: 0.35 }),
+      rudderBlade: new THREE.MeshStandardMaterial({ color: 0x0f4c75, metalness: 0.35, roughness: 0.42 }),
+      rubberBlack: new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.1, roughness: 0.85 }),
+      redAccent: new THREE.MeshStandardMaterial({ color: 0xef4444, metalness: 0.35, roughness: 0.38 }),
+      greenAccent: new THREE.MeshStandardMaterial({ color: 0x10b981, metalness: 0.35, roughness: 0.38 }),
+      portHose: new THREE.MeshPhysicalMaterial({
+        color: 0xef4444, transparent: true, opacity: 0.38, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false
+      }),
+      stbdHose: new THREE.MeshPhysicalMaterial({
+        color: 0x10b981, transparent: true, opacity: 0.38, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false
+      }),
+      waterPlane: new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7, transparent: true, opacity: 0.24, roughness: 0.14, side: THREE.DoubleSide, depthWrite: false
+      })
+    };
+
+    hullCutawayMat = new THREE.MeshPhysicalMaterial({
+      color: 0x1e3a5f, transparent: true, opacity: 0.24, roughness: 0.45, metalness: 0.2,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    deckCutawayMat = new THREE.MeshPhysicalMaterial({
+      color: 0x94a3b8, transparent: true, opacity: 0.22, roughness: 0.4, metalness: 0.15,
+      side: THREE.DoubleSide, depthWrite: false
+    });
+
+    // Helper: Build a detailed spoked stainless Ship's Wheel
+    function createShipsWheel() {
+      const wheel = new THREE.Group();
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.055, 14, 36), mats.stainless);
+      rim.rotation.y = Math.PI / 2;
+      wheel.add(rim);
+
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.22, 18), mats.stainless);
+      hub.rotation.z = Math.PI / 2;
+      wheel.add(hub);
+
+      // 6 Spokes with king-spoke marker (red tape at 12 o'clock)
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.9, 10), mats.stainless);
+        spoke.rotation.x = a;
+        wheel.add(spoke);
+      }
+      // Red King-Spoke indicator at top (+Y)
+      const kingMarker = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.16, 12), mats.redAccent);
+      kingMarker.position.set(0, 0.95, 0);
+      wheel.add(kingMarker);
+
+      return wheel;
+    }
+
+    // =========================================================================
+    // 4. BUILD 3D STEERING SYSTEMS MODEL
+    // =========================================================================
+    function buildSceneModels() {
+      // -----------------------------------------------------------------------
+      // A. STERN & COCKPIT CUTAWAY HULL + WATERLINE
+      // -----------------------------------------------------------------------
+      const hullShape = new THREE.Shape();
+      hullShape.moveTo(-4.8, 1.45);
+      hullShape.lineTo(-4.4, -0.15);
+      hullShape.lineTo(-2.5, -0.55);
+      hullShape.lineTo(3.8, -0.65);
+      hullShape.lineTo(3.8, 1.45);
+      hullShape.lineTo(3.55, 1.45);
+      hullShape.lineTo(3.55, -0.42);
+      hullShape.lineTo(-2.45, -0.32);
+      hullShape.lineTo(-4.2, 0.02);
+      hullShape.lineTo(-4.55, 1.45);
+      hullShape.closePath();
+
+      const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 4.4, bevelEnabled: false });
+      hullGeo.translate(0, 0, -2.2);
+      scene.add(new THREE.Mesh(hullGeo, hullCutawayMat));
+
+      // Cockpit Sole / Deck Plate at Y = 1.40
+      const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.14, 4.4), deckCutawayMat);
+      deckMesh.position.set(-0.5, 1.40, 0);
+      scene.add(deckMesh);
+
+      // Animated Waterline Plane at Y = 0.0
+      waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 16), mats.waterPlane);
+      waterMesh.rotation.x = -Math.PI / 2;
+      waterMesh.position.y = -0.05;
+      scene.add(waterMesh);
+
+      // -----------------------------------------------------------------------
+      // B. CORE RUDDER ASSEMBLY (Always Visible at x = -3.2, z = 0)
+      // -----------------------------------------------------------------------
+      const RUDDER_X = -3.2;
+
+      // Stationary Bronze/Fiberglass Rudder Tube (שרוול ציר הגה)
+      const rudderTube = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 1.75, 22, 1, true), mats.bronze);
+      rudderTube.position.set(RUDDER_X, 0.48, 0);
+      scene.add(rudderTube);
+
+      // Top Rudder Bearing Collar
+      const topBearing = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.18, 22), mats.stainless);
+      topBearing.position.set(RUDDER_X, 1.38, 0);
+      scene.add(topBearing);
+
+      // Removable Circular Deck Inspection Plate (מכסה הגה חירום)
+      deckPlateMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.07, 24), mats.brass);
+      deckPlateMesh.position.set(RUDDER_X, 1.50, 0);
+      scene.add(deckPlateMesh);
+
+      // Rotating Rudder Stock + Hydrodynamic Rudder Blade
+      rudderAssemblyGroup = new THREE.Group();
+      rudderAssemblyGroup.position.set(RUDDER_X, 0, 0);
+
+      // Stainless Vertical Rudder Stock
+      const rudderStock = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 3.85, 20), mats.stainless);
+      rudderStock.position.y = -0.45;
+      rudderAssemblyGroup.add(rudderStock);
+
+      // Square Top Fitting for Emergency Tiller
+      const squareTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.22), mats.forgedSteel);
+      squareTop.position.y = 1.48;
+      rudderAssemblyGroup.add(squareTop);
+
+      // Hydrodynamic Airfoil-like Rudder Blade below waterline
+      const bladeShape = new THREE.Shape();
+      bladeShape.moveTo(0.28, -0.25);
+      bladeShape.lineTo(-0.78, -0.42);
+      bladeShape.lineTo(-0.62, -2.55);
+      bladeShape.lineTo(0.18, -2.42);
+      bladeShape.closePath();
+
+      const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+        depth: 0.16, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.04, bevelSegments: 3
+      });
+      bladeGeo.translate(0, 0, -0.08);
+      const rudderBlade = new THREE.Mesh(bladeGeo, mats.rudderBlade);
+      rudderAssemblyGroup.add(rudderBlade);
+
+      scene.add(rudderAssemblyGroup);
+
+      // -----------------------------------------------------------------------
+      // C. MODE 1: MECHANICAL STEERING (כבלים ורבע גזרה)
+      // -----------------------------------------------------------------------
+      mechGroup = new THREE.Group();
+      scene.add(mechGroup);
+
+      const PEDESTAL_X = 1.8;
+
+      // Cockpit Pedestal Column (Cutaway front/side to show chain & cables inside)
+      const pedColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.85, 24, 1, true), mats.pedestalWhite);
+      pedColumn.position.set(PEDESTAL_X, 2.35, 0);
+      mechGroup.add(pedColumn);
+
+      // Ship's Wheel mounted on Pedestal
+      mechWheelGroup = createShipsWheel();
+      mechWheelGroup.position.set(PEDESTAL_X - 0.52, 3.05, 0);
+      mechGroup.add(mechWheelGroup);
+
+      // Wheel Axle into Pedestal Head
+      const wheelAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.72, 16), mats.stainless);
+      wheelAxle.rotation.z = Math.PI / 2;
+      wheelAxle.position.set(PEDESTAL_X - 0.18, 3.05, 0);
+      mechGroup.add(wheelAxle);
+
+      // Top Toothed Sprocket inside Pedestal Head
+      mechSprocketGroup = new THREE.Group();
+      mechSprocketGroup.position.set(PEDESTAL_X, 3.05, 0);
+      const spDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 20), mats.forgedSteel);
+      spDisc.rotation.z = Math.PI / 2;
+      mechSprocketGroup.add(spDisc);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.06), mats.stainless);
+        tooth.position.set(0, Math.cos(a) * 0.27, Math.sin(a) * 0.27);
+        tooth.rotation.x = a;
+        mechSprocketGroup.add(tooth);
+      }
+      mechGroup.add(mechSprocketGroup);
+
+      // Animated Roller Chain Links descending from Sprocket
+      const linkGeo = new THREE.BoxGeometry(0.09, 0.11, 0.07);
+      for (let i = 0; i < 16; i++) {
+        const lm = new THREE.Mesh(linkGeo, mats.forgedSteel);
+        mechGroup.add(lm);
+        chainLinks.push({ mesh: lm, idx: i });
+      }
+
+      // Two Angled Bronze Idler Sheaves / Pulleys (גלגלות הכוונה) under pedestal at y = 0.55
+      [-0.36, 0.36].forEach((zPos) => {
+        const sheave = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.10, 24), mats.bronze);
+        sheave.position.set(PEDESTAL_X, 0.55, zPos);
+        sheave.rotation.x = Math.PI / 2;
+        mechGroup.add(sheave);
+      });
+
+      // Curved Metal Quadrant (רבע גזרה) clamped to Rudder Stock at y = 0.55
+      quadrantGroup = new THREE.Group();
+      quadrantGroup.position.set(RUDDER_X, 0.55, 0);
+
+      // Quadrant Curved Groove Arc (facing +X forward)
+      const qArc = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.085, 12, 28, Math.PI * 0.65), mats.steel);
+      qArc.rotation.x = Math.PI / 2;
+      qArc.rotation.z = -Math.PI * 0.325;
+      quadrantGroup.add(qArc);
+
+      // Two Radial Spokes connecting Hub to Quadrant Arc
+      [-0.45, 0.45].forEach((ang) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.14), mats.steel);
+        arm.position.set(Math.cos(ang) * 0.58, 0, Math.sin(ang) * 0.58);
+        arm.rotation.y = -ang;
+        quadrantGroup.add(arm);
+      });
+
+      // Quadrant Hub Clamp
+      const qHub = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.26, 18), mats.forgedSteel);
+      quadrantGroup.add(qHub);
+      mechGroup.add(quadrantGroup);
+
+      // Physical Rudder Stops (מעצורי הגה) mounted on hull frame on Port & Starboard
+      [-0.95, 0.95].forEach((zStop) => {
+        const stopBlock = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.36, 0.22), mats.rubberBlack);
+        stopBlock.position.set(RUDDER_X + 0.55, 0.55, zStop);
+        mechGroup.add(stopBlock);
+      });
+
+      // Two Stainless Steel Steering Cables + Turnbuckles (Port = +Z, Starboard = -Z)
+      const cableGeo = new THREE.CylinderGeometry(0.028, 0.028, 4.15, 10);
+      cableGeo.rotateZ(Math.PI / 2);
+
+      portCableMesh = new THREE.Group();
+      const pcRod = new THREE.Mesh(cableGeo, mats.stainless);
+      pcRod.position.set(-0.25, 0.55, 0.65);
+      portCableMesh.add(pcRod);
+      // Turnbuckle on Port cable
+      const tbPort = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.42, 8), mats.brass);
+      tbPort.rotation.z = Math.PI / 2;
+      tbPort.position.set(-0.6, 0.55, 0.65);
+      portCableMesh.add(tbPort);
+      mechGroup.add(portCableMesh);
+
+      stbdCableMesh = new THREE.Group();
+      const scRod = new THREE.Mesh(cableGeo, mats.stainless);
+      scRod.position.set(-0.25, 0.55, -0.65);
+      stbdCableMesh.add(scRod);
+      const tbStbd = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.42, 8), mats.brass);
+      tbStbd.rotation.z = Math.PI / 2;
+      tbStbd.position.set(-0.6, 0.55, -0.65);
+      stbdCableMesh.add(tbStbd);
+      mechGroup.add(stbdCableMesh);
+
+      // Snapped Cable Visual + Red Spark (Fault: cable_snap)
+      snappedCableGroup = new THREE.Group();
+      const slack1 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.9, 8), mats.redAccent);
+      slack1.rotation.z = 1.25;
+      slack1.position.set(0.7, 0.22, -0.65);
+      const slack2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 1.7, 8), mats.redAccent);
+      slack2.rotation.z = -1.2;
+      slack2.position.set(-1.3, 0.22, -0.65);
+      cableSparkMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.9 })
+      );
+      cableSparkMesh.position.set(-0.25, 0.55, -0.65);
+      snappedCableGroup.add(slack1, slack2, cableSparkMesh);
+      snappedCableGroup.visible = false;
+      mechGroup.add(snappedCableGroup);
+
+      // -----------------------------------------------------------------------
+      // D. MODE 2: HYDRAULIC STEERING (משאבה הידראולית ובוכנה)
+      // -----------------------------------------------------------------------
+      hydGroup = new THREE.Group();
+      hydGroup.visible = false;
+      scene.add(hydGroup);
+
+      // Hydraulic Pedestal & Helm Pump (משאבת הגה הידראולית)
+      const hydPed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.75, 24), mats.pedestalWhite);
+      hydPed.position.set(PEDESTAL_X, 2.28, 0);
+      hydGroup.add(hydPed);
+
+      const helmPumpBody = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.55, 24), mats.forgedSteel);
+      helmPumpBody.rotation.z = Math.PI / 2;
+      helmPumpBody.position.set(PEDESTAL_X + 0.05, 3.05, 0);
+      hydGroup.add(helmPumpBody);
+
+      // Top Brass Oil Filler / Bleed Cap on Helm Pump
+      const fillerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.22, 14), mats.brass);
+      fillerCap.position.set(PEDESTAL_X + 0.05, 3.45, 0);
+      hydGroup.add(fillerCap);
+
+      hydWheelGroup = createShipsWheel();
+      hydWheelGroup.position.set(PEDESTAL_X - 0.52, 3.05, 0);
+      hydGroup.add(hydWheelGroup);
+
+      // Tiller Arm (זרוע הגה) clamped to Rudder Stock at y = 0.55
+      tillerArmGroup = new THREE.Group();
+      tillerArmGroup.position.set(RUDDER_X, 0.55, 0);
+      const tArm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.18), mats.steel);
+      tArm.position.x = 0.55;
+      tillerArmGroup.add(tArm);
+      const tPin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.34, 14), mats.brass);
+      tPin.position.x = 1.05;
+      tillerArmGroup.add(tPin);
+      hydGroup.add(tillerArmGroup);
+
+      // Double-Acting Hydraulic Cylinder / Ram (בוכנה הידראולית) mounted transversely on Starboard
+      const cylBracket = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.65, 0.35), mats.forgedSteel);
+      cylBracket.position.set(RUDDER_X + 1.05, 0.35, -1.65);
+      hydGroup.add(cylBracket);
+
+      const hydBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 1.55, 22), mats.steel);
+      hydBarrel.rotation.x = Math.PI / 2;
+      hydBarrel.position.set(RUDDER_X + 1.05, 0.55, -0.92);
+      hydGroup.add(hydBarrel);
+
+      // Moving Chrome Piston Rod pushing/pulling Tiller Arm
+      hydPistonRodMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 1.85, 16), mats.stainless);
+      hydPistonRodMesh.rotation.x = Math.PI / 2;
+      hydPistonRodMesh.position.set(RUDDER_X + 1.05, 0.55, -0.15);
+      hydGroup.add(hydPistonRodMesh);
+
+      // Two Color-Coded Hydraulic Hoses (Port = Red, Starboard = Green)
+      portHoseCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(PEDESTAL_X + 0.15, 2.85, 0.22),
+        new THREE.Vector3(PEDESTAL_X + 0.15, 0.45, 0.65),
+        new THREE.Vector3(-0.6, 0.45, 0.55),
+        new THREE.Vector3(RUDDER_X + 1.05, 0.55, -0.25)
+      ]);
+      stbdHoseCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(PEDESTAL_X + 0.15, 2.85, -0.22),
+        new THREE.Vector3(PEDESTAL_X + 0.15, 0.45, -0.65),
+        new THREE.Vector3(-0.6, 0.45, -1.15),
+        new THREE.Vector3(RUDDER_X + 1.05, 0.55, -1.55)
+      ]);
+
+      hydGroup.add(new THREE.Mesh(new THREE.TubeGeometry(portHoseCurve, 36, 0.065, 10, false), mats.portHose));
+      hydGroup.add(new THREE.Mesh(new THREE.TubeGeometry(stbdHoseCurve, 36, 0.065, 10, false), mats.stbdHose));
+
+      // Bypass Valve (שסתום מעקף) bridging the two lines near the cylinder
+      const bypassGroup = new THREE.Group();
+      bypassGroup.position.set(-1.35, 0.55, -0.65);
+      const bpPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.15, 12), mats.brass);
+      bpPipe.rotation.x = Math.PI / 2;
+      bypassGroup.add(bpPipe);
+      const bpValveBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.24, 16), mats.brass);
+      bypassGroup.add(bpValveBody);
+      bypassHandleMesh = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 0.10), mats.redAccent);
+      bypassHandleMesh.position.y = 0.22;
+      bypassGroup.add(bypassHandleMesh);
+      hydGroup.add(bypassGroup);
+
+      // Animated Glowing Oil-Flow Particles inside Hydraulic Hoses
+      const pGeo = new THREE.SphereGeometry(0.068, 8, 8);
+      for (let i = 0; i < 18; i++) {
+        const m1 = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0xf87171 }));
+        hydGroup.add(m1);
+        oilParticles.push({ mesh: m1, curve: portHoseCurve, t: i / 18, side: 'port' });
+
+        const m2 = new THREE.Mesh(pGeo, new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+        hydGroup.add(m2);
+        oilParticles.push({ mesh: m2, curve: stbdHoseCurve, t: i / 18, side: 'stbd' });
+      }
+
+      // Red Hydraulic Fluid Leak Drips under Cylinder (Fault: hydraulic_air)
+      for (let i = 0; i < 14; i++) {
+        const dMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0 });
+        const dMesh = new THREE.Mesh(pGeo, dMat);
+        hydGroup.add(dMesh);
+        leakDrips.push({ mesh: dMesh, mat: dMat, t: i / 14 });
+      }
+
+      // -----------------------------------------------------------------------
+      // E. MODE 3: EMERGENCY TILLER (הגה חירום)
+      // -----------------------------------------------------------------------
+      emergGroup = new THREE.Group();
+      emergGroup.visible = false;
+      scene.add(emergGroup);
+
+      emergTillerPivot = new THREE.Group();
+      emergTillerPivot.position.set(RUDDER_X, 1.55, 0);
+
+      // Square Socket Collar sliding onto Rudder Stock
+      const socket = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.32), mats.forgedSteel);
+      emergTillerPivot.add(socket);
+
+      // Long Stainless Emergency Tiller Bar extending forward into cockpit (+X)
+      const tillerBar = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 3.1, 16), mats.stainless);
+      tillerBar.rotation.z = Math.PI / 2;
+      tillerBar.position.set(1.55, 0.25, 0);
+      emergTillerPivot.add(tillerBar);
+
+      // High-visibility Orange Grip Handle
+      const tillerGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.65, 16), mats.bronze);
+      tillerGrip.rotation.z = Math.PI / 2;
+      tillerGrip.position.set(2.95, 0.25, 0);
+      emergTillerPivot.add(tillerGrip);
+
+      emergGroup.add(emergTillerPivot);
+
+      // Clear 3D Direction Indicator Arrows (Push Tiller Port -> Bow Turns Starboard)
+      emergArrowGroup = new THREE.Group();
+      emergArrowGroup.position.set(RUDDER_X + 2.8, 2.15, 0);
+      const arrowPort = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.45, 12), mats.redAccent);
+      arrowPort.rotation.x = Math.PI / 2;
+      arrowPort.position.z = 0.65;
+      const arrowStbd = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.45, 12), mats.greenAccent);
+      arrowStbd.rotation.x = -Math.PI / 2;
+      arrowStbd.position.z = -0.65;
+      emergArrowGroup.add(arrowPort, arrowStbd);
+      emergGroup.add(emergArrowGroup);
+
+      // -----------------------------------------------------------------------
+      // F. 3D PROJECTED BILINGUAL LABELS (Hebrew + English)
+      // -----------------------------------------------------------------------
+      const labelsLayer = document.getElementById('labels-layer');
+      const labelDefs = [
+        // Common
+        { text: 'לוח הגה (Rudder Blade)',             cls: '',       modes: ['mechanical', 'hydraulic', 'emergency'], pos: new THREE.Vector3(RUDDER_X, -1.6, 0.4) },
+        { text: 'ציר ושרוול הגה (Rudder Stock)',        cls: '',       modes: ['mechanical', 'hydraulic', 'emergency'], pos: new THREE.Vector3(RUDDER_X - 0.5, 0.9, 0.3) },
+        // Mechanical
+        { text: 'גלגל הגה (Helm)',                     cls: '',       modes: ['mechanical'], pos: new THREE.Vector3(PEDESTAL_X - 0.6, 4.25, 0) },
+        { text: 'גלגלות הכוונה (Sheaves)',              cls: 'amber',  modes: ['mechanical'], pos: new THREE.Vector3(PEDESTAL_X, 0.15, 0.85) },
+        { text: 'רבע גזרה (Quadrant)',                 cls: 'safe',   modes: ['mechanical'], pos: new THREE.Vector3(RUDDER_X + 0.8, 0.95, 0.95) },
+        // Hydraulic
+        { text: 'משאבה הידראולית (Helm Pump)',          cls: 'amber',  modes: ['hydraulic'],  pos: new THREE.Vector3(PEDESTAL_X + 0.2, 3.85, 0) },
+        { text: 'בוכנה הידראולית (Cylinder)',           cls: 'safe',   modes: ['hydraulic'],  pos: new THREE.Vector3(RUDDER_X + 1.05, 1.15, -1.15) },
+        { text: 'שסתום מעקף (Bypass Valve)',            cls: 'danger', modes: ['hydraulic'],  pos: new THREE.Vector3(-1.35, 1.15, -0.65) },
+        // Emergency
+        { text: 'מוט הגה חירום (Emergency Tiller)',     cls: 'amber',  modes: ['emergency'],  pos: new THREE.Vector3(RUDDER_X + 1.7, 2.35, 0) },
+        { text: 'מכסה הגה חירום (פתוח)',                cls: 'safe',   modes: ['emergency'],  pos: new THREE.Vector3(RUDDER_X - 0.7, 1.75, 0.7) }
+      ];
+
+      labelDefs.forEach((def) => {
+        const el = document.createElement('div');
+        el.className = `part-label ${def.cls}`;
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+        labelTargets.push({ el, pos: def.pos, modes: def.modes });
+      });
+    }
+
+    // =========================================================================
+    // 5. UPDATE KINEMATICS, FLUID PARTICLES & TELEMETRY HUD
+    // =========================================================================
+    const projVec = new THREE.Vector3();
+
+    function updateSimulation(deltaSec) {
+      const dt = deltaSec * simSpeed;
+
+      // 1. Auto-Steering Demo Wave
+      if (autoSteer) {
+        autoPhase += dt * 1.15;
+        helmInputDeg = Math.round(Math.sin(autoPhase) * 32);
+        document.getElementById('rudder-slider').value = helmInputDeg;
+        document.getElementById('slider-angle-display').textContent = `${helmInputDeg}°`;
+      }
+
+      helmVelocity = (helmInputDeg - prevHelmDeg) / Math.max(deltaSec, 0.001);
+      prevHelmDeg = helmInputDeg;
+
+      // 2. Compute Actual Rudder Angle based on Fault Mode
+      if (faultMode === 'cable_snap' && currentMode === 'mechanical') {
+        // Wheel spins freely while rudder stays stuck/unresponsive!
+        actualRudderDeg = THREE.MathUtils.lerp(actualRudderDeg, 12, 0.03);
+      } else if (faultMode === 'hydraulic_air' && currentMode === 'hydraulic') {
+        // Spongy, sluggish, reduced range rudder movement!
+        actualRudderDeg = THREE.MathUtils.lerp(actualRudderDeg, helmInputDeg * 0.42, 0.035);
+      } else {
+        // Crisp direct response
+        actualRudderDeg = THREE.MathUtils.lerp(actualRudderDeg, helmInputDeg, 0.18);
+      }
+
+      const rudderRad = THREE.MathUtils.degToRad(actualRudderDeg);
+      const wheelRad = THREE.MathUtils.degToRad(helmInputDeg * 4.5); // ~1.5 turns lock-to-lock
+
+      // 3. Apply Core Rudder Rotation
+      rudderAssemblyGroup.rotation.y = rudderRad;
+
+      // 4. Mode 1: Mechanical Animations
+      if (currentMode === 'mechanical') {
+        mechWheelGroup.rotation.x = wheelRad;
+        mechSprocketGroup.rotation.x = wheelRad;
+        quadrantGroup.rotation.y = rudderRad;
+
+        // Animate chain links up/down
+        const chainShift = (helmInputDeg / 35) * 0.45;
+        for (let i = 0; i < chainLinks.length; i++) {
+          const isLeft = i < 8;
+          const idx = isLeft ? i : i - 8;
+          const yBase = 2.95 - idx * 0.14;
+          chainLinks[i].mesh.position.set(
+            1.8,
+            yBase + (isLeft ? chainShift : -chainShift),
+            isLeft ? 0.24 : -0.24
+          );
+        }
+
+        // Cable Snap Visuals
+        const snapped = (faultMode === 'cable_snap');
+        stbdCableMesh.visible = !snapped;
+        snappedCableGroup.visible = snapped;
+        if (snapped) {
+          cableSparkMesh.scale.setScalar(0.85 + Math.sin(performance.now() * 0.025) * 0.35);
+        }
+      }
+
+      // 5. Mode 2: Hydraulic Animations
+      if (currentMode === 'hydraulic') {
+        hydWheelGroup.rotation.x = wheelRad;
+        tillerArmGroup.rotation.y = rudderRad;
+
+        // Hydraulic Piston Rod slides along Z to push/pull Tiller Arm tip
+        const zTip = -Math.sin(rudderRad) * 1.05;
+        hydPistonRodMesh.position.z = -0.15 + zTip;
+
+        // Bypass Valve Handle (0 = Closed across pipe, PI/2 = Open inline)
+        const bypassOpen = (faultMode === 'emergency_bypass');
+        bypassHandleMesh.rotation.y = THREE.MathUtils.lerp(bypassHandleMesh.rotation.y, bypassOpen ? Math.PI / 2 : 0, 0.15);
+
+        // Animate Glowing Oil Particles / Air Bubbles
+        const flowDir = Math.abs(helmVelocity) > 2 ? Math.sign(helmVelocity) : (autoSteer ? Math.sign(Math.cos(autoPhase)) : 0);
+        const isAirFault = (faultMode === 'hydraulic_air');
+
+        for (let i = 0; i < oilParticles.length; i++) {
+          const p = oilParticles[i];
+          const dir = (p.side === 'port') ? flowDir : -flowDir;
+          p.t = (p.t + dir * dt * 0.45 + 1) % 1;
+          p.mesh.position.copy(p.curve.getPointAt(p.t));
+
+          if (isAirFault && i % 2 === 0) {
+            p.mesh.material.color.setHex(0xe2e8f0); // White/gray air bubbles!
+            p.mesh.scale.setScalar(1.35);
+          } else {
+            p.mesh.material.color.setHex(p.side === 'port' ? 0xf87171 : 0x34d399);
+            p.mesh.scale.setScalar(1.0);
+          }
+        }
+
+        // Red Hydraulic Fluid Leak Drips
+        for (let i = 0; i < leakDrips.length; i++) {
+          const d = leakDrips[i];
+          if (isAirFault) {
+            d.t = (d.t + dt * 1.1) % 1;
+            d.mesh.position.set(-2.15, 0.45 - d.t * 0.85, -0.85);
+            d.mat.opacity = 1 - d.t * 0.6;
+          } else {
+            d.mat.opacity = 0;
+          }
+        }
+      }
+
+      // 6. Mode 3: Emergency Tiller Animations
+      if (currentMode === 'emergency') {
+        emergTillerPivot.rotation.y = rudderRad;
+        // Move Deck Inspection Plate off to the side
+        deckPlateMesh.position.set(-3.95, 1.50, 0.65);
+      } else {
+        deckPlateMesh.position.set(-3.2, 1.50, 0);
+      }
+
+      // 7. Update Live Telemetry HUD
+      updateTelemetryHUD();
+
+      // 8. Update 3D Projected Labels
+      const labelsLayer = document.getElementById('labels-layer');
+      labelsLayer.style.display = showLabels ? 'block' : 'none';
+      if (showLabels) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (let i = 0; i < labelTargets.length; i++) {
+          const item = labelTargets[i];
+          if (!item.modes.includes(currentMode)) {
+            item.el.style.opacity = '0';
+            continue;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.opacity = '0';
+          } else {
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+            item.el.style.opacity = '1';
+          }
+        }
+      }
+    }
+
+    function updateTelemetryHUD() {
+      const deg = Math.round(actualRudderDeg);
+      document.getElementById('hud-angle').textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+
+      // Rotate SVG Rudder Indicator
+      document.getElementById('svg-rudder-group').setAttribute('transform', `translate(55, 56) rotate(${-deg})`);
+
+      const sideEl = document.getElementById('hud-side');
+      if (deg > 2) {
+        sideEl.textContent = 'ימין (Starboard)';
+        sideEl.className = 'text-[11px] font-bold text-emerald-400 mt-0.5';
+      } else if (deg < -2) {
+        sideEl.textContent = 'שמאל (Port)';
+        sideEl.className = 'text-[11px] font-bold text-red-400 mt-0.5';
+      } else {
+        sideEl.textContent = 'אמצע (Amidships)';
+        sideEl.className = 'text-[11px] font-bold text-slate-300 mt-0.5';
+      }
+
+      // System Status Metric
+      const lbl = document.getElementById('hud-metric-label');
+      const val = document.getElementById('hud-metric-val');
+      const card = document.getElementById('card-status');
+
+      if (currentMode === 'mechanical') {
+        lbl.textContent = 'מתח כבלים (Mechanical)';
+        if (faultMode === 'cable_snap') {
+          val.textContent = 'כבל ימין קרוע! אובדן היגוי 🚨';
+          val.className = 'text-xs sm:text-sm font-extrabold text-red-400 mt-0.5';
+          card.style.borderColor = 'rgba(239, 68, 68, 0.85)';
+        } else {
+          val.textContent = 'מתח תקין ומאוזן ✅';
+          val.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5';
+          card.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+        }
+      } else if (currentMode === 'hydraulic') {
+        lbl.textContent = 'לחץ הידראולי (Bar)';
+        if (faultMode === 'hydraulic_air') {
+          val.textContent = '12 Bar — אוויר ונזילה! ⚠️';
+          val.className = 'text-xs sm:text-sm font-extrabold text-amber-300 mt-0.5';
+          card.style.borderColor = 'rgba(245, 158, 11, 0.85)';
+        } else {
+          const bar = Math.round(28 + Math.abs(helmInputDeg) * 0.9);
+          val.textContent = `${bar} Bar — לחץ תקין ✅`;
+          val.className = 'text-xs sm:text-sm font-extrabold text-emerald-300 mt-0.5';
+          card.style.borderColor = 'rgba(51, 65, 85, 0.6)';
+        }
+      } else {
+        lbl.textContent = 'חיבור ישיר (Direct Link)';
+        val.textContent = 'מוט הגה חירום מחובר ✅';
+        val.className = 'text-xs sm:text-sm font-extrabold text-amber-300 mt-0.5';
+        card.style.borderColor = 'rgba(245, 158, 11, 0.7)';
+      }
+    }
+
+    // =========================================================================
+    // 6. MODE SWITCHER & EXAM FAULT SIMULATOR
+    // =========================================================================
+    function setMode(mode) {
+      currentMode = mode;
+
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        const active = btn.dataset.mode === mode;
+        btn.className = active
+          ? 'mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer bg-cyan-500/25 border-cyan-400 text-white'
+          : 'mode-btn w-full text-right px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+      });
+
+      mechGroup.visible = (mode === 'mechanical');
+      hydGroup.visible = (mode === 'hydraulic');
+      emergGroup.visible = (mode === 'emergency');
+
+      const badge = document.getElementById('hud-mode-badge');
+      const tip = document.getElementById('bottom-tip-text');
+
+      if (mode === 'mechanical') {
+        badge.textContent = 'מכני';
+        tip.textContent = 'בהיגוי מכני, סיבוב גלגל ההגה מניע שרשרת וכבלי פלדה דרך גלגלות הכוונה (Sheaves) אל רבע הגזרה (Quadrant) שעל ציר ההגה. יש לבדוק בקביעות מתח כבלים ומעצורי הגה.';
+      } else if (mode === 'hydraulic') {
+        badge.textContent = 'הידראולי';
+        tip.textContent = 'בהיגוי הידראולי, גלגל ההגה מפעיל משאבת שמן הדוחפת בוכנה דו-כיוונית (Ram) המחוברת לזרוע ההגה. חשוב לבדוק מפלס שמן הידראולי ולוודא שאין נזילות או אוויר בצנרת.';
+      } else {
+        badge.textContent = 'הגה חירום';
+        tip.textContent = 'בהגה חירום (Emergency Tiller), מסירים את מכסה הסיפון ומחברים את המוט ישירות לראש ציר ההגה. זכור: דחיפת המוט לשמאל (Port) מפנה את החרטום לימין (Starboard)!';
+      }
+    }
+
+    function setFaultMode(fault) {
+      faultMode = fault;
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        const active = btn.dataset.fault === fault;
+        if (active) {
+          btn.className = fault === 'normal'
+            ? 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-emerald-500/20 border-emerald-400/75 text-emerald-200'
+            : 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer bg-red-500/25 border-red-400/80 text-red-200';
+        } else {
+          btn.className = 'fault-btn w-full text-right px-2.5 py-1.5 rounded-lg text-[11.5px] font-semibold border transition cursor-pointer bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500';
+        }
+      });
+
+      const banner = document.getElementById('fault-banner');
+      const icon = document.getElementById('banner-icon');
+      const title = document.getElementById('banner-title');
+      const desc = document.getElementById('banner-desc');
+
+      if (fault === 'normal') {
+        banner.classList.add('hidden');
+      } else if (fault === 'cable_snap') {
+        setMode('mechanical');
+        icon.textContent = '💥';
+        title.textContent = 'תקלה: קריעת כבל היגוי (Steering Cable Snap)!';
+        desc.textContent = 'גלגל ההגה מסתובב בחופשיות אך לוח ההגה אינו מגיב! נוהל סקיפר: הורד מהירות מיד, פתח את מכסה הסיפון מעל ציר ההגה, הרכב את מוט הגה החירום ונתק/אבטח כבל קרוע.';
+        banner.classList.remove('hidden');
+      } else if (fault === 'hydraulic_air') {
+        setMode('hydraulic');
+        icon.textContent = '🫧';
+        title.textContent = 'תקלה: אוויר ונזילת שמן במערכת ההידראולית!';
+        desc.textContent = 'בועות אוויר בצנרת גורמות להיגוי "ספוגי" וחלקי. נוהל סקיפר: בדוק מפלס שמן במשאבת ההגה, הוסף שמן הידראולי ונקז אוויר. באובדן מלא — פתח שסתום מעקף (Bypass) ועבור להגה חירום!';
+        banner.classList.remove('hidden');
+      } else if (fault === 'emergency_bypass') {
+        setMode('emergency');
+        icon.textContent = '🛠️';
+        title.textContent = 'נוהל מעבר להגה חירום (Emergency Tiller & Bypass)';
+        desc.textContent = 'במערכת הידראולית חובה לפתוח תחילה את שסתום המעקף (Bypass Valve) כדי לשחרר את נעילת הבוכנה, ולאחר מכן לפתוח את מכסה הסיפון ולהלביש את מוט הגה החירום על ראש הציר.';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function initControlsUI() {
+      document.querySelectorAll('.mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setMode(btn.dataset.mode);
+          if (faultMode !== 'normal') setFaultMode('normal');
+        });
+      });
+
+      document.querySelectorAll('.fault-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setFaultMode(btn.dataset.fault));
+      });
+      document.getElementById('btn-fix-fault').addEventListener('click', () => setFaultMode('normal'));
+
+      const slider = document.getElementById('rudder-slider');
+      slider.addEventListener('input', (e) => {
+        autoSteer = false;
+        document.getElementById('btn-auto-steer').textContent = '▶ הדגמה אוטומטית';
+        helmInputDeg = parseInt(e.target.value, 10);
+        document.getElementById('slider-angle-display').textContent = `${helmInputDeg}°`;
+      });
+
+      const btnAuto = document.getElementById('btn-auto-steer');
+      btnAuto.addEventListener('click', () => {
+        autoSteer = !autoSteer;
+        btnAuto.textContent = autoSteer ? '⏸ הדגמה אוטומטית' : '▶ הדגמה אוטומטית';
+      });
+
+      document.getElementById('btn-center-rudder').addEventListener('click', () => {
+        autoSteer = false;
+        btnAuto.textContent = '▶ הדגמה אוטומטית';
+        helmInputDeg = 0;
+        slider.value = 0;
+        document.getElementById('slider-angle-display').textContent = '0°';
+      });
+
+      document.getElementById('speed-slider').addEventListener('input', (e) => {
+        simSpeed = parseFloat(e.target.value);
+        document.getElementById('speed-display').textContent = `${simSpeed.toFixed(1)}x`;
+      });
+
+      document.getElementById('toggle-cutaway').addEventListener('change', (e) => {
+        showCutaway = e.target.checked;
+        hullCutawayMat.opacity = showCutaway ? 0.24 : 0.85;
+        deckCutawayMat.opacity = showCutaway ? 0.22 : 0.82;
+      });
+
+      document.getElementById('toggle-labels').addEventListener('change', (e) => {
+        showLabels = e.target.checked;
+      });
+
+      document.getElementById('btn-reset-cam').addEventListener('click', () => {
+        camera.position.set(-1.2, 5.4, 11.4);
+        controls.target.set(-0.6, 0.9, 0);
+        controls.update();
+      });
+
+      let collapsed = false;
+      document.getElementById('btn-collapse').addEventListener('click', () => {
+        collapsed = !collapsed;
+        document.getElementById('panel-body').style.display = collapsed ? 'none' : 'block';
+        document.getElementById('collapse-icon').style.transform = collapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    // =========================================================================
+    // 7. ANIMATION LOOP
+    // =========================================================================
+    let lastTime = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const deltaSec = Math.max(0, Math.min((now - lastTime) / 1000, 0.1)); // never negative
+      lastTime = now;
+
+      updateSimulation(deltaSec);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initScene();
+      buildSceneModels();
+      initControlsUI();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
